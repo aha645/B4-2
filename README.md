@@ -37,7 +37,7 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 ├── README.md             이 문서
 ├── Dockerfile            이미지를 만드는 방법
 ├── docker-compose.yml    컨테이너를 실행하는 설정
-├── app/                  제공 앱 agent-leak-app-x86 을 두는 곳(저장소에는 올리지 않음)
+├── app/                  과제 제공 앱 agent-leak-app-x86
 ├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
 └── evidence/             실험별 기록과 그래프
 ```
@@ -65,8 +65,9 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 ### 처음 준비
 
 ```bash
-# 제공 앱을 프로젝트의 app/ 폴더로 복사한다. (cp 원본 대상)
-cp ~/Downloads/agent-app-leak/agent-leak-app-x86 app/
+# 저장소를 내려받고 그 폴더로 이동한다. 제공 앱도 app/ 에 들어 있다.
+git clone https://github.com/aha645/B4-2.git
+cd B4-2
 
 # 이미지를 빌드하고 컨테이너를 실행한다.
 #   up       컨테이너를 만들고 시작
