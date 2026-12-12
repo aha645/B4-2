@@ -4,6 +4,7 @@
 # monitor.sh - 대상 프로세스가 끝날 때까지 자원 사용량을 주기적으로 기록한다.
 #   사용법: monitor.sh [로그파일] [간격(초)]
 #   예)     monitor.sh /evidence/test/monitor.log 2
+#   앱보다 먼저 실행해도 된다. 앱이 뜰 때까지 최대 WAIT 초(기본 120) 기다린다.
 #
 # 한 줄의 기록 항목
 #   PID       프로세스 번호
@@ -37,12 +38,22 @@ OUT="${1:-/var/log/agent-app/monitor.log}"                   # 첫째 인자: �
 INTERVAL="${2:-2}"                                           # 둘째 인자: 측정 간격(초)
 TICK=$(getconf CLK_TCK)    # 1초가 몇 틱인지(보통 100). 커널은 CPU 시간을 틱으로 센다
 
-# 프로세스 번호를 찾는다.
-#   pgrep -x : 이름이 정확히 같은 것만
-#         -n : 가장 나중에 시작된 것 하나. 앱은 부모(압축 해제용)와 자식(실제 작업) 두 개로
-#              뜨므로 나중에 생긴 자식을 고른다.
-#         -- : 옵션이 끝났다는 표시
+WAIT="${WAIT:-120}"                                          # 앱이 뜨기를 기다릴 최대 시간(초)
+
+# 앱이 뜰 때까지 기다린다. 앱이 30초 만에 끝나기도 해서, 관제를 먼저 켜 두어야 처음부터 기록된다.
+# 앱은 부모(압축 해제용)가 먼저 뜨고 잠시 뒤 자식(실제 작업)이 생긴다. 하나만 있을 때 고르면
+# 부모를 관찰하게 되므로 두 개가 될 때까지 기다린다.
+#   pgrep -c  찾은 프로세스의 개수    -x  이름이 정확히 같은 것만    --  옵션의 끝
+#   SECONDS   스크립트를 시작한 뒤 지난 시간(초). bash 가 자동으로 센다
+#   >&2       안내 문구는 오류 출력으로 보내 관제 기록 파일에 섞이지 않게 한다
+echo "[INFO] waiting for $APP_NAME ..." >&2
+until [ "$(pgrep -c -x -- "$APP_NAME")" -ge 2 ]; do
+    (( SECONDS < WAIT )) || { echo "[ERROR] $APP_NAME did not start within ${WAIT}s" >&2; exit 1; }
+    sleep 0.1
+done
+# -n: 가장 나중에 시작된 것 하나, 즉 자식을 고른다.
 pid=$(pgrep -n -x -- "$APP_NAME") || { echo "[ERROR] $APP_NAME is not running" >&2; exit 1; }
+echo "[INFO] monitoring PID $pid" >&2
 
 # 현재 시점의 누적값 네 개를 출력한다: 프로세스CPU틱 시스템전체틱 시스템유휴틱 부팅후경과(초)
 sample() {
