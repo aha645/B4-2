@@ -11,6 +11,8 @@ FROM --platform=linux/amd64 ubuntu:22.04
 
 # ENV: 환경 변수. 패키지 설치 중 질문 화면이 떠서 빌드가 멈추는 것을 막는다.
 ENV DEBIAN_FRONTEND=noninteractive
+# 한글을 쓸 수 있는 문자 설정(UTF-8). 없으면 터미널에 붙여 넣은 한글이 \354\235 처럼 깨져 보인다.
+ENV LANG=C.UTF-8
 
 # RUN: 빌드 중에 실행할 명령.
 #   apt-get update               설치할 수 있는 패키지 목록을 받는다
