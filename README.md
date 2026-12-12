@@ -7,11 +7,11 @@
 
 기준 조건에서 **변수 하나만** 바꿔 비교했다. 기준은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
-| 장애 | 바꾼 변수 | Before | After(기준 조건) |
-|---|---|---|---|
-| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(3회 모두, 종료 코드 137) | 600초 동안 생존 |
-| [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 34~37초에 Watchdog 종료(3회 모두, 종료 코드 143) | 600초 동안 생존 |
-| [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초 만에 멈춤(3회 모두), 프로세스는 남음 | 600초 동안 로그 계속 기록 |
+| 장애 | 바꾼 변수 | Before | After(기준 조건) | GitHub Issue |
+|---|---|---|---|---|
+| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(3회 모두, 종료 코드 137) | 600초 동안 생존 | [#1](https://github.com/aha645/B4-2/issues/1) |
+| [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 34~37초에 Watchdog 종료(3회 모두, 종료 코드 143) | 600초 동안 생존 | [#2](https://github.com/aha645/B4-2/issues/2) |
+| [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초 만에 멈춤(3회 모두), 프로세스는 남음 | 600초 동안 로그 계속 기록 | [#3](https://github.com/aha645/B4-2/issues/3) |
 
 After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 직접 종료시켰다.
 
@@ -143,6 +143,8 @@ docker-compose down
 
 # 리포트 1. OOM
 
+> GitHub Issue: [#1](https://github.com/aha645/B4-2/issues/1)
+
 **[Bug] OOM - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
 
 ## 1. Description (현상 설명)
@@ -233,6 +235,8 @@ RSS는 2초 간격 측정이라 종료 직전의 마지막 증가분이 빠질 �
 ---
 
 # 리포트 2. CPU 과점유
+
+> GitHub Issue: [#2](https://github.com/aha645/B4-2/issues/2)
 
 **[Bug] CPU 과점유 - CpuWorker 부하가 50%를 넘어 Watchdog이 프로세스를 SIGTERM으로 종료**
 
@@ -337,6 +341,8 @@ After에서는 50%에 닿으면 스스로 부하를 낮춘다. 600초 동안 10�
 ---
 
 # 리포트 3. Deadlock
+
+> GitHub Issue: [#3](https://github.com/aha645/B4-2/issues/3)
 
 **[Bug] Deadlock - 두 스레드가 서로의 락을 기다려 프로세스가 살아 있는 채로 무응답**
 
