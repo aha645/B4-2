@@ -3,7 +3,300 @@
 제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OOM, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
 수치와 로그는 모두 2026-12-12에 컨테이너에서 직접 얻은 것이며, 원본은 [evidence/](evidence/)에 있다.
 
-## 결과 요약
+| 읽는 목적 | 위치 |
+|---|---|
+| 직접 실행해 보기 | [1부. 순서대로 따라 하기](#1부-순서대로-따라-하기) |
+| 장애 원인과 조치 | [2부. 분석 리포트](#2부-분석-리포트): [OOM](#리포트-1-oom) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock) · [보너스](#보너스-스케줄링-알고리즘-추론) |
+| 질문에 대비하기 | [3부. 핵심 질문과 답변](#3부-핵심-질문과-답변) (25문항) |
+| 환경, 기록 파일, 명령어 | [부록](#부록) |
+
+---
+
+# 1부. 순서대로 따라 하기
+
+0단계부터 7단계까지 **위에서 아래로** 진행한다. 전체 약 15분이 걸린다.
+
+- 코드 블록은 하나씩 통째로 복사해 붙여 넣는다. `#`으로 시작하는 줄은 설명이므로 함께 붙여 넣어도 된다.
+- 블록 위의 **[관제]**, **[앱]**, **[확인]** 은 어느 터미널에 붙여 넣을지를 뜻한다.
+- **✅ 확인**에 적힌 화면이 나온 뒤 다음으로 넘어간다.
+
+| 단계 | 할 일 | 걸리는 시간 |
+|---|---|---|
+| [0단계](#0단계-준비) | 내려받기, 컨테이너 실행 | 3분 |
+| [1단계](#1단계-터미널-3개-열기) | 터미널 3개 열기 | 1분 |
+| [2단계](#2단계-oom-테스트) | OOM 테스트 | 1분 |
+| [3단계](#3단계-cpu-과점유-테스트) | CPU 과점유 테스트 | 2분 |
+| [4단계](#4단계-deadlock-테스트) | Deadlock 테스트 | 2분 |
+| [5단계](#5단계-정상-조건-테스트) | 정상 조건 테스트(세 장애의 After) | 3분 |
+| [6단계](#6단계-결과-비교) | Before & After 비교 | 1분 |
+| [7단계](#7단계-정리) | 컨테이너 정리 | 1분 |
+
+## 0단계. 준비
+
+Mac의 터미널에서 실행한다.
+
+```bash
+# 저장소를 내려받고 그 폴더로 이동한다. 제공 앱도 app/ 에 들어 있다
+git clone https://github.com/aha645/B4-2.git
+cd B4-2
+
+# 이미지를 빌드하고 컨테이너를 시작한다
+#   up 컨테이너를 만들고 시작   -d 백그라운드로 실행   --build 이미지를 새로 빌드
+docker-compose up -d --build
+
+# 실행 중인 컨테이너를 확인한다
+docker ps
+```
+
+✅ **확인:** `docker ps` 목록에 `agent-leak`이 있다.
+
+> `docker: command not found`가 나오면 아래를 실행하고 다시 한다(OrbStack의 명령 폴더를 현재 터미널에 등록).
+> `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`
+
+## 1단계. 터미널 3개 열기
+
+터미널 창을 3개 열고, **세 창 모두에서** 아래를 실행해 컨테이너에 들어간다. 이 창들을 5단계까지 계속 쓴다.
+
+```bash
+# 컨테이너 안에서 셸을 연다. -it 는 키보드로 입력할 수 있게 터미널을 연결하는 옵션
+docker exec -it agent-leak bash
+```
+
+✅ **확인:** 세 창 모두 프롬프트가 `agent@agent-leak:~/agent-app$`로 바뀐다.
+
+| 터미널 | 하는 일 |
+|---|---|
+| **[관제]** | `monitor.sh`로 앱의 CPU, 메모리, 로그 정체를 기록한다 |
+| **[앱]** | 앱을 실행한다 |
+| **[확인]** | `top`, `ps`로 자세히 들여다본다. 3단계와 4단계에서만 쓴다 |
+
+**관제를 먼저 켜고 앱을 나중에 실행한다.** 앱은 30초 만에 끝나기도 해서, 순서가 바뀌면 기록을 놓친다. `monitor.sh`는 앱이 뜰 때까지 기다려 주므로 서두르지 않아도 된다(최대 120초).
+
+## 2단계. OOM 테스트
+
+조건: `MEMORY_LIMIT`만 256으로 낮춘다.
+
+**① [관제]** 관제를 켠다.
+
+```bash
+# 기록을 저장할 폴더를 만든다. /evidence 는 Mac 의 evidence/ 폴더와 연결되어 있다
+mkdir -p /evidence/my_oom
+
+# 앱이 뜨기를 기다렸다가 2초마다 상태를 기록한다
+#   /dev/stdout 화면으로 출력   | tee 파일  화면에 보이면서 파일에도 저장
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_oom/monitor.log
+```
+
+✅ **확인:** `[INFO] waiting for agent-leak-app ...`이 나온다.
+
+**② [앱]** 앱을 실행한다.
+
+```bash
+# 이전 실행의 앱 로그를 지운다(남아 있으면 LOG_IDLE 이 잘못 계산된다)
+rm -f $AGENT_LOG_DIR/agent_app.log
+
+# 조건을 정한다. export 는 앱에도 값이 전달되게 하는 명령
+export MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+
+# 앱을 실행하고, 끝나면 걸린 시간과 종료 코드를 표시한다
+#   time    걸린 시간 표시(real 이 생존 시간)
+#   script  화면 출력을 파일에도 저장. -q 안내 줄이기 -e 종료 코드 전달 -f 바로 저장 -c 실행할 명령
+#   $?      직전 명령의 종료 코드
+time script -qefc ./agent-leak-app /evidence/my_oom/app.log; echo "exit_code=$?"
+```
+
+**③ 약 33초 기다린다.** 앱이 스스로 종료된다.
+
+✅ **확인**
+- [앱] `SELF-TERMINATED (Memory Limit Exceeded)`, `real 0m32초 안팎`, `exit_code=137`
+- [관제] `RSS`가 40MB대에서 270MB 안팎까지 늘다가 `NOT RUNNING`이 나오고 관제도 끝난다
+
+## 3단계. CPU 과점유 테스트
+
+조건: `CPU_MAX_OCCUPY`만 100으로 올린다. 이번에는 **[확인]도 앱보다 먼저** 켠다.
+
+**① [관제]** 관제를 켠다.
+
+```bash
+# 저장 폴더를 만들고 관제를 시작한다
+mkdir -p /evidence/my_cpu
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_cpu/monitor.log
+```
+
+**② [확인]** CPU를 0.1초 간격으로 기록할 준비를 한다.
+
+```bash
+# 앱이 뜰 때까지 기다린다. 앱은 부모와 자식 2개로 뜨므로 2개가 될 때까지 0.1초마다 확인한다
+#   pgrep -c 찾은 프로세스 개수   -x 이름이 정확히 같은 것만   -ge 2  2 이상
+# 이어서 top 으로 기록한다
+#   pgrep -n 나중에 뜬 것(실제 작업을 하는 자식)의 번호
+#   top -b 글자로 출력   -d 0.1 간격   -n 600 최대 600번   -p 대상 프로세스
+#   grep 은 시각 줄과 앱 줄만 남긴다. --line-buffered 는 한 줄씩 바로 저장하는 옵션
+until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done; top -b -d 0.1 -n 600 -p $(pgrep -n -x agent-leak-app) | grep --line-buffered -E "^top|agent-l" > /evidence/my_cpu/top.log
+```
+
+✅ **확인:** [관제]에 `waiting for agent-leak-app ...`이 나오고, [확인]은 아무 출력 없이 멈춰 있다(기다리는 중이라 정상).
+
+**③ [앱]** 앱을 실행한다.
+
+```bash
+# 이전 로그를 지우고, 조건을 정하고, 앱을 실행한다
+rm -f $AGENT_LOG_DIR/agent_app.log
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
+time script -qefc ./agent-leak-app /evidence/my_cpu/app.log; echo "exit_code=$?"
+```
+
+**④ 24~37초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다).
+
+✅ **확인:** [앱] `Current Load`가 50%를 넘은 직후 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`
+
+**⑤ [확인]** `Ctrl+C`를 눌러 `top`을 멈춘 뒤, CPU를 쓴 순간만 골라 본다.
+
+```bash
+# 시각과 CPU 를 쓴 값만 출력한다. awk 의 $3 은 셋째 칸(시각), $9 는 아홉째 칸(%CPU)
+awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' /evidence/my_cpu/top.log
+```
+
+✅ **확인:** 약 3초마다 값이 찍히고 대체로 커진다. 맨 첫 값은 시작 직후의 누적 평균이므로 무시한다. 같은 시각에 두 값이 나오면 한 번의 급상승이 나뉜 것이므로 더해서 본다. 최댓값은 실행마다 다르며 50%가 보이지 않아도 정상이다.
+
+## 4단계. Deadlock 테스트
+
+조건: `MULTI_THREAD_ENABLE`만 true로 바꾼다. 이번에는 **[확인]을 앱이 멈춘 뒤에** 쓴다.
+
+**① [관제]** 관제를 켠다.
+
+```bash
+# 저장 폴더를 만들고 관제를 시작한다
+mkdir -p /evidence/my_deadlock
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_deadlock/monitor.log
+```
+
+**② [앱]** 앱을 실행한다.
+
+```bash
+# 이전 로그를 지우고, 조건을 정하고, 앱을 실행한다
+rm -f $AGENT_LOG_DIR/agent_app.log
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
+time script -qefc ./agent-leak-app /evidence/my_deadlock/app.log; echo "exit_code=$?"
+```
+
+**③ 약 7초 뒤 앱이 멈춘다.** 종료되지 않으므로 그대로 두고 30초쯤 지켜본다.
+
+✅ **확인**
+- [앱] `Status: BLOCKED`가 **두 줄** 나온 뒤 아무것도 나오지 않는다
+- [관제] `CPU:0.0%`가 이어지고 `LOG_IDLE`만 계속 커진다
+
+**④ [확인]** 멈춘 상태를 저장한다. 10초 정도 걸린다.
+
+```bash
+# 앱의 프로세스 번호를 PID 에 담는다
+PID=$(pgrep -n -x agent-leak-app)
+
+# 중괄호로 묶은 명령들의 출력을 화면과 파일에 함께 남긴다
+#   ps -ef  프로세스가 살아 있는지. [a] 로 쓰면 grep 자신은 결과에서 빠진다
+#   ps -L   스레드별 상태. WCHAN 이 futex_wait 면 락을 기다리는 중
+#   ctxt    스레드가 CPU 를 받았다 놓은 횟수. 10초 간격의 두 값이 같으면 실행된 적이 없다
+#   top -H  스레드별 CPU, 메모리
+{
+  date
+  ps -ef | grep "[a]gent-leak-app"
+  ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID
+  grep ctxt /proc/$PID/task/*/status
+  sleep 10
+  date
+  grep ctxt /proc/$PID/task/*/status
+  top -H -b -n 1 -p $PID
+} | tee /evidence/my_deadlock/snapshot.txt
+```
+
+✅ **확인:** 프로세스가 있고, 스레드 3개가 모두 `futex_wait`이며, `ctxt` 값이 10초 전과 같다.
+
+**⑤ [확인]** 앱은 스스로 끝나지 않으므로 종료시킨다.
+
+```bash
+# 종료 요청(SIGTERM)을 보낸다. 이름이 정확히 같은(-x) 프로세스에만 보낸다
+pkill -TERM -x agent-leak-app
+```
+
+✅ **확인:** [앱] `exit_code=143`, [관제] `NOT RUNNING`
+
+## 5단계. 정상 조건 테스트
+
+세 장애의 After에 해당한다. 조건은 `512 / 50 / false`이다.
+
+**① [관제]** 관제를 켠다.
+
+```bash
+# 저장 폴더를 만들고 관제를 시작한다
+mkdir -p /evidence/my_healthy
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_healthy/monitor.log
+```
+
+**② [앱]** 앱을 실행한다.
+
+```bash
+# 이전 로그를 지우고, 조건을 정하고, 앱을 실행한다
+rm -f $AGENT_LOG_DIR/agent_app.log
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+time script -qefc ./agent-leak-app /evidence/my_healthy/app.log; echo "exit_code=$?"
+```
+
+**③ 2분 30초쯤 지켜본다.** 앞의 세 테스트가 끝나거나 멈춘 시간을 훨씬 넘겨도 계속 실행된다.
+
+✅ **확인:** [앱] 약 66초마다 `MEMORY RECOVERED (Cache Cleared)`가 나오고, 부하는 50%에 닿으면 `Starting cooldown`과 함께 내려간다
+
+**④ [확인]** 관찰을 마치고 앱을 종료시킨다.
+
+```bash
+# 종료 요청(SIGTERM)을 보낸다
+pkill -TERM -x agent-leak-app
+```
+
+## 6단계. 결과 비교
+
+**[확인]** 저장한 기록에서 핵심만 모아 본다.
+
+```bash
+# 종료 원인을 알려 주는 줄을 찾는다
+#   grep -E 여러 단어 중 하나라도 있으면   -H 파일 이름도 표시   A|B 는 A 또는 B
+grep -HE "SELF-TERMINATED|WATCHDOG|BLOCKED|RECOVERED" /evidence/my_*/app.log
+
+# 관제 기록의 마지막 두 줄을 파일별로 본다. -n 2 는 줄 수
+tail -n 2 /evidence/my_*/monitor.log
+```
+
+| 테스트 | 바꾼 변수 | Before | After(5단계) |
+|---|---|---|---|
+| OOM | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(137) | 계속 실행 |
+| CPU | `CPU_MAX_OCCUPY` 100 → 50 | 24~37초에 Watchdog 종료(143) | 계속 실행 |
+| Deadlock | `MULTI_THREAD_ENABLE` true → false | 약 7초에 멈춤 | 계속 실행 |
+
+왜 이런 결과가 나오는지는 [2부. 분석 리포트](#2부-분석-리포트)에 있다.
+
+## 7단계. 정리
+
+세 터미널에서 `exit`를 입력해 컨테이너에서 나온 뒤, Mac의 터미널에서 실행한다.
+
+```bash
+# 저장된 기록을 확인한다. 컨테이너를 지워도 Mac 에 남는다
+ls evidence/my_oom evidence/my_cpu evidence/my_deadlock evidence/my_healthy
+
+# 컨테이너를 삭제한다
+docker-compose down
+```
+
+## 잘 안 될 때
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 앱이 `Checking Port Availability`에서 실패 | 이전 앱이 남아 있다. [확인]에서 `pkill -TERM -x agent-leak-app`을 실행하고 다시 한다 |
+| 관제에 `did not start within 120s` | 앱을 실행하기 전에 대기 시간이 끝났다. 관제부터 다시 켠다 |
+| `LOG_IDLE`이 처음부터 큰 값이다 | 이전 앱 로그가 남아 있다. [앱] 블록의 `rm -f` 줄까지 함께 붙여 넣는다 |
+| 테스트를 다시 하고 싶다 | 해당 단계의 ①부터 다시 한다. 같은 폴더의 이전 기록은 덮어쓴다 |
+
+---
+
+# 2부. 분석 리포트
 
 기준 조건에서 **변수 하나만** 바꿔 비교했다. 기준은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
@@ -15,252 +308,7 @@
 
 After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 직접 종료시켰다.
 
-- 보너스: [스케줄링 알고리즘 추론](#보너스-스케줄링-알고리즘-추론) – Round-Robin
-
-## 목차
-
-1. [환경 구성](#1-환경-구성)
-2. [실행 방법과 명령어 설명](#2-실행-방법과-명령어-설명)
-3. 리포트: [OOM](#리포트-1-oom) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock)
-4. [보너스](#보너스-스케줄링-알고리즘-추론)
-5. [핵심 질문과 답변](#핵심-질문과-답변) – 미션 목표 4가지와 관제 방법, 25문항
-6. [한계](#한계)
-
----
-
-## 1. 환경 구성
-
-### 폴더 구조
-
-```text
-.
-├── README.md             이 문서
-├── Dockerfile            이미지를 만드는 방법
-├── docker-compose.yml    컨테이너를 실행하는 설정
-├── app/                  과제 제공 앱 agent-leak-app-x86
-├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
-└── evidence/             실험별 기록과 그래프
-```
-
-`monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
-
-### 앱 실행 조건 충족
-
-| 요구 조건 | 구성 | 부트 로그 |
-|---|---|---|
-| root가 아닌 계정 | `agent`(uid 1000) | `[1/6] Checking User Account [OK]` |
-| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 실행할 때 `export` | `[2/6] Verifying Environment Variables [OK]` |
-| `secret.key` | `$AGENT_HOME/api_keys/secret.key` | `[3/6] Checking Required Files [OK]` |
-| 15034 포트 | 컨테이너 안에서만 사용 | `[4/6] Checking Port Availability [OK]` |
-| 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `[5/6] Verifying Log Permission [OK]` |
-| 3개 제한값의 범위 | 실험별로 지정 | `[6/6] Verifying Mission Environment [OK]` |
-
-장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 2코어의 상한을 두고 포트는 호스트에 공개하지 않았다.
-바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
-
----
-
-## 2. 실행 방법과 명령어 설명
-
-### 처음 준비
-
-```bash
-# 저장소를 내려받고 그 폴더로 이동한다. 제공 앱도 app/ 에 들어 있다.
-git clone https://github.com/aha645/B4-2.git
-cd B4-2
-
-# 이미지를 빌드하고 컨테이너를 실행한다.
-#   up       컨테이너를 만들고 시작
-#   -d       백그라운드로 실행(터미널을 계속 쓸 수 있음)
-#   --build  스크립트를 고쳤을 때 반영되도록 이미지를 다시 빌드
-docker-compose up -d --build
-```
-
-> `docker: command not found`가 나오면 OrbStack의 명령 폴더를 PATH에 추가한다. 현재 터미널에만 적용된다.
-> `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`
-
-### 수동 테스트
-
-터미널 2개(CPU와 Deadlock은 3개)를 쓴다. **터미널 1은 앱 실행**, **터미널 2는 관제**, **터미널 3은 추가 확인**이다. 기록은 `/evidence`에 저장하며, 이 폴더는 호스트의 `evidence/`와 연결되어 있다.
-
-| 테스트 | `T`(저장 폴더) | `MEMORY_LIMIT` | `CPU_MAX_OCCUPY` | `MULTI_THREAD_ENABLE` |
-|---|---|---:|---:|---|
-| OOM | `manual_oom` | 256 | 50 | false |
-| CPU 과점유 | `manual_cpu` | 512 | 100 | false |
-| Deadlock | `manual_deadlock` | 512 | 50 | true |
-| 정상(After) | `manual_healthy` | 512 | 50 | false |
-
-#### 타이밍 주의
-
-**관제를 먼저 켜고 앱을 마지막에 실행한다.** 앱은 실행하자마자 장애로 진행하고, OOM과 CPU는 약 30초 만에 끝난다. 앱을 먼저 실행하면 터미널을 옮기는 동안 앞부분의 기록을 놓친다.
-
-| 테스트 | 실행 순서 | 앱 실행 후 일어나는 일 | 주의할 점 |
-|---|---|---|---|
-| OOM | 터미널 2 → 1 | 약 33초에 종료 | 종료 후에는 `ps`, `top`으로 볼 수 없다. 관제가 켜져 있어야 한다 |
-| CPU 과점유 | 터미널 2 → 3 → 1 | 약 24~37초에 종료(매번 다름) | CPU를 3.1초마다 0.1초만 쓴다. `top -d 0.1`을 처음부터 켜 두어야 잡힌다 |
-| Deadlock | 터미널 2 → 1 → 3 | 약 7초에 멈춤. 종료되지 않음 | `BLOCKED` 로그가 **두 줄** 나온 뒤 터미널 3을 실행한다. 멈춘 뒤에는 서두를 필요가 없다 |
-| 정상(After) | 터미널 2 → 1 | 종료되지 않음 | 약 66초마다 메모리를 정리한다. 이를 보려면 2분 이상 관찰한다 |
-
-- 앱은 한 번에 하나만 실행한다. 이전 앱이 남아 있으면 포트(15034)가 겹쳐 부팅에 실패한다. 확인: `pgrep -x agent-leak-app`(아무것도 나오지 않아야 함)
-- 관제는 앱을 최대 120초 기다린다. 그 안에 앱을 실행하지 못하면 관제를 다시 켠다.
-- 종료 코드(`echo $?`)는 앱이 끝난 직후에 확인한다. 다른 명령을 먼저 실행하면 값이 바뀐다.
-
-#### 터미널 2 – 관제 (먼저 실행)
-
-```bash
-# 컨테이너에 들어간다. -it 는 키보드 입력이 되는 터미널을 연결하는 옵션
-docker exec -it agent-leak bash
-
-# 저장 폴더 이름을 정하고 폴더를 만든다(mkdir -p 는 이미 있어도 오류를 내지 않는다)
-export T=manual_oom                # 터미널 1, 3 과 같은 이름으로 맞춘다
-mkdir -p /evidence/$T
-
-# 앱이 뜰 때까지 기다렸다가, 2초마다 관제 결과를 화면과 파일에 남긴다.
-#   /dev/stdout  파일 대신 화면으로 출력하라는 뜻
-#   | tee 파일   받은 내용을 화면과 파일 양쪽에 쓴다
-# 'waiting for agent-leak-app ...' 이 나오면 준비된 것이다.
-# 앱이 끝나면 NOT RUNNING 을 남기고 스스로 끝난다.
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
-```
-
-OOM과 정상 테스트는 터미널 1, 2만 쓴다.
-
-#### 터미널 1 – 앱 실행 (마지막에 실행. Deadlock은 터미널 3보다 먼저)
-
-```bash
-# 컨테이너에 들어간다
-docker exec -it agent-leak bash
-
-# 저장 폴더 이름과 조건을 정한다. 위 표에서 골라 값만 바꾼다.
-# export: 이 셸에서 실행하는 프로그램(앱)에도 변수가 전달되게 한다
-export T=manual_oom MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
-
-# 저장 폴더를 만든다. -p 는 이미 있어도 오류를 내지 않는다
-mkdir -p /evidence/$T
-
-# 이전 실행의 앱 로그를 지운다. 남아 있으면 LOG_IDLE 이 예전 로그를 기준으로 계산된다
-rm -f $AGENT_LOG_DIR/agent_app.log
-
-# 앱을 실행하면서 화면 출력을 파일에도 저장한다.
-#   time    끝난 뒤 걸린 시간을 표시한다. real 이 생존 시간이다
-#   script  화면에 나오는 내용을 파일로 저장하는 명령
-#     -q 안내 문구 줄이기  -e 앱의 종료 코드를 그대로 전달
-#     -f 출력될 때마다 바로 저장  -c 실행할 명령
-time script -qefc ./agent-leak-app /evidence/$T/app.log
-
-# 앱이 끝난 직후 종료 코드를 확인한다. $? 는 직전 명령의 종료 코드
-#   137 = 128 + 9(SIGKILL), 143 = 128 + 15(SIGTERM)
-echo "exit_code=$?"
-```
-
-> `./agent-leak-app > app.log`처럼 파일로 바로 저장하면 안 된다. 출력이 버퍼에 모였다가 강제 종료 때 사라져 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않는다.
-
-#### 터미널 3 – CPU: 짧은 급상승 잡기 (앱보다 먼저 실행)
-
-```bash
-docker exec -it agent-leak bash
-export T=manual_cpu; mkdir -p /evidence/$T
-
-# 앱이 뜰 때까지 0.1초마다 확인하며 기다린다.
-#   pgrep -c  찾은 프로세스의 개수.  -ge 2  2 이상이면
-# 앱은 부모가 먼저, 자식이 조금 뒤에 뜬다. 하나일 때 고르면 일하지 않는 부모를 보게 된다.
-until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
-
-# 앱의 프로세스 번호를 PID 변수에 담는다.
-#   -n 가장 나중에 시작된 것(앱은 부모와 자식으로 뜨고 실제 작업은 자식이 한다)
-#   -x 이름이 정확히 같은 것만
-PID=$(pgrep -n -x agent-leak-app)
-
-# CPU 를 0.1초 간격으로 기록한다. 기본 간격으로는 0.1초짜리 급상승이 평균에 묻힌다.
-#   -b 글자로 출력(파일 저장용)  -d 0.1 간격  -n 600 최대 600번  -p 대상 프로세스
-#   grep -E "^top|agent-l"  시각 줄과 앱 줄만 남긴다
-#   --line-buffered         한 줄씩 바로 저장해, Ctrl+C 로 멈춰도 기록이 남는다
-top -b -d 0.1 -n 600 -p $PID | grep --line-buffered -E "^top|agent-l" > /evidence/$T/top.log
-
-# 앱이 끝나도 top 은 60초를 채울 때까지 돈다. Ctrl+C 로 멈춰도 된다.
-# 그다음 CPU 를 쓴 순간만 골라 본다. $9 는 아홉째 칸(%CPU)
-# 연달아 나온 두 값은 한 번의 급상승이 나뉜 것이므로 더해서 앱 로그의 Current Load 와 비교한다
-grep agent-l /evidence/$T/top.log | awk '$9 > 0'
-```
-
-#### 터미널 3 – Deadlock: 멈춘 상태 저장 (앱이 멈춘 뒤 실행)
-
-터미널 1에 `Status: BLOCKED`가 두 줄 나온 뒤 실행한다. 그 전에는 아직 교착상태가 아니다.
-
-```bash
-docker exec -it agent-leak bash
-export T=manual_deadlock
-PID=$(pgrep -n -x agent-leak-app)
-
-# { } 로 묶은 명령들의 출력을 한 파일에 저장한다.
-{
-  date                                                            # 확인 시각
-  ps -ef | grep "[a]gent-leak-app"                                # 프로세스가 살아 있는지
-  ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                # 스레드별 상태와 잠든 위치
-  grep ctxt /proc/$PID/task/*/status                              # 스레드별 컨텍스트 스위치 횟수(1차)
-  sleep 10                                                        # 10초 기다린다
-  date
-  grep ctxt /proc/$PID/task/*/status                              # 2차. 1차와 같으면 실행된 적이 없다
-  top -H -b -n 1 -p $PID                                          # 스레드별 CPU, 메모리
-} | tee /evidence/$T/snapshot.txt
-
-# 앱은 스스로 끝나지 않으므로 종료를 요청한다(SIGTERM). 정상(After) 테스트도 이렇게 끝낸다.
-kill -TERM $PID
-```
-
-#### 끝난 뒤
-
-```bash
-# 저장된 파일을 확인한다(호스트에서 실행).
-ls evidence/manual_oom
-
-# 컨테이너를 삭제한다. evidence/ 는 호스트에 남는다.
-docker-compose down
-```
-
-이 순서와 명령대로 네 테스트를 실행해 확인한 결과다.
-
-| 테스트 | 결과 | 기록 |
-|---|---|---|
-| OOM | 32.6초, 종료 코드 137 | [manual_oom](evidence/manual_oom) |
-| CPU 과점유 | 30.3초, 36.5초(2회), 종료 코드 143 | [manual_cpu_run1](evidence/manual_cpu_run1), [manual_cpu](evidence/manual_cpu) |
-| Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](evidence/manual_deadlock) |
-| 정상(After) | 153초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](evidence/manual_healthy) |
-
-### evidence/의 기록
-
-| 폴더 | 내용 |
-|---|---|
-| `manual_*` | 위 수동 절차의 기록 |
-| `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
-
-반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
-그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
-
-### 확인용 명령어 모음
-
-컨테이너 안에서 실행한다.
-
-| 명령어 | 설명 | 볼 것 |
-|---|---|---|
-| `ps -ef \| grep "[a]gent-leak-app"` | `-e` 모든 프로세스, `-f` 자세히. `[a]`로 쓰면 grep 자신은 결과에서 빠진다 | PID가 있으면 살아 있음 |
-| `PID=$(pgrep -n -x agent-leak-app)` | 이름이 정확히 같은(`-x`) 프로세스 중 가장 나중에 시작된(`-n`) 것의 번호를 변수에 저장. 앱은 부모와 자식으로 뜨며 실제 작업은 자식이 한다 | 아래 명령에 `$PID`로 사용 |
-| `ps -L -o tid,stat,time,wchan:20 -p $PID` | `-L` 스레드마다 한 줄, `-o` 출력할 항목, `-p` 대상. `wchan`은 잠든 커널 함수 | `futex_wait`이면 락 대기 |
-| `top -H -p $PID` | `-H` 스레드별 표시. `q`로 종료 | `%CPU`, `RES`, `TIME+`의 변화 |
-| `grep VmRSS /proc/$PID/status` | 커널이 알려 주는 물리 메모리 사용량 | 반복 실행하며 증가 확인 |
-| `grep ctxt /proc/$PID/task/*/status` | 스레드별로 CPU를 받았다 놓은 횟수 | 늘지 않으면 실행된 적 없음 |
-| `tail -f $AGENT_LOG_DIR/agent_app.log` | `-f` 새로 추가되는 줄을 계속 표시. `Ctrl+C`로 종료 | 로그가 멈췄는지 |
-| `kill -TERM $PID` | 종료 요청(SIGTERM, 15번) | 듣지 않을 때만 `kill -KILL`(9번) |
-
-### 관제 기록 읽는 법
-
-```text
-[2026-12-12 18:28:24] PROCESS:agent-leak-app PID:13176 CPU:0.5% SYS_CPU:3.0% MEM:1.03% RSS:165.4MB THR:1 STATE:S LOG_IDLE:1s DISK:1%
-```
-
-- `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
-- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 메모리 16GB로 나눈 비율이다.
-- `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
+아래 수치는 조건마다 최대 3회 반복하고 정상 조건을 600초 관찰한 본 실험의 결과다.
 
 ---
 
@@ -277,20 +325,7 @@ docker-compose down
 
 ## 2. Evidence & Logs (증거 자료)
 
-**재현 명령**
-
-```bash
-# 터미널 2(먼저): 앱이 뜨기를 기다렸다가 2초마다 관제해 화면과 파일에 남긴다
-export T=manual_oom; mkdir -p /evidence/$T
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
-
-# 터미널 1(관제를 켠 뒤): 컨테이너 안에서 조건을 정하고 앱을 실행한다
-export T=manual_oom MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
-mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
-time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
-```
-
-명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
+**재현 방법:** [2단계](#2단계-oom-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
 **관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – 메모리만 늘고 CPU는 0~2%에 머문다.
 
@@ -378,26 +413,7 @@ RSS는 2초 간격 측정이라 종료 직전의 마지막 증가분이 빠질 �
 
 ## 2. Evidence & Logs (증거 자료)
 
-**재현 명령**
-
-```bash
-# 터미널 2(먼저): 앱이 뜨기를 기다렸다가 2초마다 관제해 화면과 파일에 남긴다
-export T=manual_cpu; mkdir -p /evidence/$T
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
-
-# 터미널 3(앱보다 먼저): 앱이 뜨기를 기다렸다가 CPU 를 0.1초 간격으로 기록한다
-export T=manual_cpu
-until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
-PID=$(pgrep -n -x agent-leak-app)
-top -b -d 0.1 -n 600 -p $PID | grep --line-buffered -E "^top|agent-l" > /evidence/$T/top.log
-
-# 터미널 1(터미널 2, 3을 켠 뒤): 컨테이너 안에서 조건을 정하고 앱을 실행한다
-export T=manual_cpu MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
-mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
-time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
-```
-
-명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
+**재현 방법:** [3단계](#3단계-cpu-과점유-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`이다.
 
 **종료 로그** ([app.log](evidence/cpu_100_run1/app.log))
 
@@ -497,28 +513,7 @@ PID는 그대로 있고 오류 메시지도 종료도 없다. 180초를 지켜�
 
 ## 2. Evidence & Logs (증거 자료)
 
-**재현 명령**
-
-```bash
-# 터미널 2(먼저): 앱이 뜨기를 기다렸다가 2초마다 관제해 화면과 파일에 남긴다
-export T=manual_deadlock; mkdir -p /evidence/$T
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
-
-# 터미널 1(관제를 켠 뒤): 컨테이너 안에서 조건을 정하고 앱을 실행한다
-export T=manual_deadlock MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
-mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
-time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
-
-# 터미널 3: 로그가 멈춘 뒤 상태를 확인하고, 스스로 끝나지 않으므로 종료시킨다
-PID=$(pgrep -n -x agent-leak-app)
-ps -ef | grep "[a]gent-leak-app"                     # 프로세스가 살아 있는지
-ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID     # 스레드별 상태와 잠든 위치
-grep ctxt /proc/$PID/task/*/status                   # 10초 간격으로 두 번 실행해 비교
-top -H -b -n 1 -p $PID                               # 스레드별 CPU, 메모리
-kill -TERM $PID
-```
-
-명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
+**재현 방법:** [4단계](#4단계-deadlock-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`이다.
 
 아래 시스템 도구 출력은 모두 [snapshot.txt](evidence/deadlock_run1/snapshot.txt)에 있다.
 
@@ -664,7 +659,7 @@ Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thre
 
 ---
 
-# 핵심 질문과 답변
+# 3부. 핵심 질문과 답변
 
 과제의 미션 목표 4가지와 이번에 쓴 관제 방법을 질문으로 바꾸고, 실험 결과로 답했다.
 
@@ -749,12 +744,12 @@ SIGTERM(15)은 종료 요청이라 프로세스가 받아서 파일 저장 같�
 | 왜 | 할당한 메모리를 해제하지 않는 누수(추론), 한도 256MB |
 
 **Q20. Before & After를 믿을 수 있게 하려면 무엇이 필요한가?**
-한 번에 변수 하나만 바꿔야 한다. 둘을 함께 바꾸면 무엇이 효과를 냈는지 알 수 없다. 또 우연이 아님을 보이려고 Before는 3회씩 반복했고, 이와 별도로 [수동 테스트](#수동-테스트)의 명령으로도 다시 재현했다. 누구나 같은 명령으로 확인할 수 있다.
+한 번에 변수 하나만 바꿔야 한다. 둘을 함께 바꾸면 무엇이 효과를 냈는지 알 수 없다. 또 우연이 아님을 보이려고 Before는 3회씩 반복했고, 이와 별도로 [1부](#1부-순서대로-따라-하기)의 명령으로도 다시 재현했다. 누구나 같은 명령으로 확인할 수 있다.
 
 **Q21. 사실과 추론은 어떻게 구분해 썼는가?**
 "275MB에서 종료 로그가 찍혔다"는 관측한 사실이고, "해제되지 않는 참조가 있다"는 추론이다. 소스 코드를 보지 않았으므로 추론은 추론이라고 밝혔다. 읽는 동료가 어디까지 확인된 내용인지 알아야 다음 조사를 이어갈 수 있다.
 
-## 관제 방법. monitor.sh와 수동 테스트
+## 관제 방법. monitor.sh와 테스트 순서
 
 **Q22. `monitor.sh`만으로 세 장애를 모두 진단할 수 있는가?**
 이상 징후는 찾을 수 있지만 원인까지 확정하지는 못한다. 앱을 실행하거나 조건을 바꾸지도 않고, 실행 중인 앱을 기록만 한다.
@@ -773,6 +768,82 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 
 **Q25. 앱 출력을 왜 `> app.log`가 아니라 `script` 명령으로 저장하는가?**
 파일로 바로 보내면 출력이 버퍼에 모였다가 한꺼번에 기록된다. 강제 종료되면 버퍼의 내용이 사라져 가장 중요한 `SELF-TERMINATED`, `WATCHDOG` 문구가 빠진다. `script`는 가상 터미널을 붙여 주어 화면에 나오는 대로 바로 저장된다.
+
+---
+
+# 부록
+
+## 폴더 구조
+
+```text
+.
+├── README.md             이 문서
+├── Dockerfile            이미지를 만드는 방법
+├── docker-compose.yml    컨테이너를 실행하는 설정
+├── app/                  과제 제공 앱 agent-leak-app-x86
+├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
+└── evidence/             실험별 기록과 그래프
+```
+
+`monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
+
+## 앱 실행 조건 충족
+
+| 요구 조건 | 구성 | 부트 로그 |
+|---|---|---|
+| root가 아닌 계정 | `agent`(uid 1000) | `[1/6] Checking User Account [OK]` |
+| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 실행할 때 `export` | `[2/6] Verifying Environment Variables [OK]` |
+| `secret.key` | `$AGENT_HOME/api_keys/secret.key` | `[3/6] Checking Required Files [OK]` |
+| 15034 포트 | 컨테이너 안에서만 사용 | `[4/6] Checking Port Availability [OK]` |
+| 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `[5/6] Verifying Log Permission [OK]` |
+| 3개 제한값의 범위 | 실험별로 지정 | `[6/6] Verifying Mission Environment [OK]` |
+
+장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 2코어의 상한을 두고 포트는 호스트에 공개하지 않았다.
+바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
+
+## 관제 기록 읽는 법
+
+```text
+[2026-12-12 18:28:24] PROCESS:agent-leak-app PID:13176 CPU:0.5% SYS_CPU:3.0% MEM:1.03% RSS:165.4MB THR:1 STATE:S LOG_IDLE:1s DISK:1%
+```
+
+- `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
+- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 메모리 16GB로 나눈 비율이다.
+- `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
+
+## evidence/의 기록
+
+| 폴더 | 내용 |
+|---|---|
+| `manual_*` | 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다 |
+| `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
+
+반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
+그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
+
+`manual_*`의 결과는 다음과 같다.
+
+| 테스트 | 결과 | 기록 |
+|---|---|---|
+| OOM | 32.6초, 종료 코드 137 | [manual_oom](evidence/manual_oom) |
+| CPU 과점유 | 30.3초, 36.5초(2회), 종료 코드 143 | [manual_cpu_run1](evidence/manual_cpu_run1), [manual_cpu](evidence/manual_cpu) |
+| Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](evidence/manual_deadlock) |
+| 정상(After) | 153초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](evidence/manual_healthy) |
+
+## 확인용 명령어 모음
+
+컨테이너 안에서 실행한다.
+
+| 명령어 | 설명 | 볼 것 |
+|---|---|---|
+| `ps -ef \| grep "[a]gent-leak-app"` | `-e` 모든 프로세스, `-f` 자세히. `[a]`로 쓰면 grep 자신은 결과에서 빠진다 | PID가 있으면 살아 있음 |
+| `PID=$(pgrep -n -x agent-leak-app)` | 이름이 정확히 같은(`-x`) 프로세스 중 가장 나중에 시작된(`-n`) 것의 번호를 변수에 저장. 앱은 부모와 자식으로 뜨며 실제 작업은 자식이 한다 | 아래 명령에 `$PID`로 사용 |
+| `ps -L -o tid,stat,time,wchan:20 -p $PID` | `-L` 스레드마다 한 줄, `-o` 출력할 항목, `-p` 대상. `wchan`은 잠든 커널 함수 | `futex_wait`이면 락 대기 |
+| `top -H -p $PID` | `-H` 스레드별 표시. `q`로 종료 | `%CPU`, `RES`, `TIME+`의 변화 |
+| `grep VmRSS /proc/$PID/status` | 커널이 알려 주는 물리 메모리 사용량 | 반복 실행하며 증가 확인 |
+| `grep ctxt /proc/$PID/task/*/status` | 스레드별로 CPU를 받았다 놓은 횟수 | 늘지 않으면 실행된 적 없음 |
+| `tail -f $AGENT_LOG_DIR/agent_app.log` | `-f` 새로 추가되는 줄을 계속 표시. `Ctrl+C`로 종료 | 로그가 멈췄는지 |
+| `kill -TERM $PID` | 종료 요청(SIGTERM, 15번) | 듣지 않을 때만 `kill -KILL`(9번) |
 
 ---
 
