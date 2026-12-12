@@ -1,5 +1,5 @@
-Script started on 2026-12-12 20:01:36+09:00 [TERM="xterm" TTY="/dev/pts/0" COLUMNS="-1" LINES="-1"]
-^@>>> Starting Agent Boot Sequence...
+Script started on 2026-12-12 20:16:49+09:00 [<not executed on terminal>]
+>>> Starting Agent Boot Sequence...
 [1/6] Checking User Account               [OK]
    ... Running as service user 'agent' (uid=1000)
 [2/6] Verifying Environment Variables     [OK]
@@ -15,8 +15,8 @@ Script started on 2026-12-12 20:01:36+09:00 [TERM="xterm" TTY="/dev/pts/0" COLUM
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-12 20:01:36,220 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-12 20:01:36,220 [INFO] Agent listening at port 15034
+2026-12-12 20:16:49,877 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-12 20:16:49,878 [INFO] Agent listening at port 15034
 
 ==================================================
  [ Agent Initiate ] Resource Check 
@@ -28,19 +28,19 @@ Agent READY
  >>> SYSTEM WARNING: POTENTIAL DEADLOCK IN CONCURRENT MODE.
 ==================================================
 
-2026-12-12 20:01:38,231 [WARNING] [AgentWorker] Initializing concurrent transaction processors...
-2026-12-12 20:01:38,232 [WARNING] [System] CAUTION: Strict resource locking is enabled.
-2026-12-12 20:01:43,233 [INFO] [Worker-Thread-1] Process Started. Attempting to lock [Shared_Memory_A]...
-2026-12-12 20:01:43,234 [INFO] [AgentWorker][Worker-Thread-2] Process Started. Attempting to lock [Socket_Pool_B]...
-2026-12-12 20:01:43,234 [INFO] [AgentWorker][Worker-Thread-2] LOCK ACQUIRED: [Socket_Pool_B]. (Holding...)
-2026-12-12 20:01:43,234 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
-2026-12-12 20:01:43,234 [INFO] [AgentWorker][Worker-Thread-1] LOCK ACQUIRED: [Shared_Memory_A]. (Holding...)
-2026-12-12 20:01:43,234 [INFO] [AgentWorker][Worker-Thread-1] Processing critical data in Memory A...
-2026-12-12 20:01:43,234 [INFO] [AgentWorker] Waiting for worker threads to complete transactions...
-2026-12-12 20:01:45,236 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
-2026-12-12 20:01:45,236 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
-2026-12-12 20:01:45,245 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
-2026-12-12 20:01:45,246 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-12 20:16:51,888 [WARNING] [AgentWorker] Initializing concurrent transaction processors...
+2026-12-12 20:16:51,889 [WARNING] [System] CAUTION: Strict resource locking is enabled.
+2026-12-12 20:16:56,894 [INFO] [Worker-Thread-1] Process Started. Attempting to lock [Shared_Memory_A]...
+2026-12-12 20:16:56,894 [INFO] [AgentWorker][Worker-Thread-1] LOCK ACQUIRED: [Shared_Memory_A]. (Holding...)
+2026-12-12 20:16:56,895 [INFO] [AgentWorker][Worker-Thread-2] Process Started. Attempting to lock [Socket_Pool_B]...
+2026-12-12 20:16:56,895 [INFO] [AgentWorker] Waiting for worker threads to complete transactions...
+2026-12-12 20:16:56,895 [INFO] [AgentWorker][Worker-Thread-1] Processing critical data in Memory A...
+2026-12-12 20:16:56,895 [INFO] [AgentWorker][Worker-Thread-2] LOCK ACQUIRED: [Socket_Pool_B]. (Holding...)
+2026-12-12 20:16:56,896 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
+2026-12-12 20:16:58,896 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+2026-12-12 20:16:58,896 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-12 20:16:58,899 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+2026-12-12 20:16:58,899 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 Terminated
 
-Script done on 2026-12-12 20:02:14+09:00 [COMMAND_EXIT_CODE="143"]
+Script done on 2026-12-12 20:17:24+09:00 [COMMAND_EXIT_CODE="143"]
