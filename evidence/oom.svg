@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" width="760" height="340" font-family="-apple-system, Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-size="12">
+<rect width="760" height="340" fill="#ffffff"/>
+<text x="56" y="26" font-size="15" font-weight="600" fill="#191919">물리 메모리(RSS) 추이</text>
+<rect x="56" y="45" width="16" height="3" rx="1.5" fill="#257de0"/><text x="78" y="51" fill="#666666">Before: MEMORY_LIMIT=256</text>
+<rect x="401" y="45" width="16" height="3" rx="1.5" fill="#f47230"/><text x="423" y="51" fill="#666666">After: MEMORY_LIMIT=512</text>
+<text x="56" y="74" fill="#666666" font-size="11">MB</text>
+<line x1="56" x2="736" y1="296.0" y2="296.0" stroke="#e6e6e6"/><text x="48" y="300.0" text-anchor="end" fill="#666666">0</text>
+<line x1="56" x2="736" y1="260.7" y2="260.7" stroke="#e6e6e6"/><text x="48" y="264.7" text-anchor="end" fill="#666666">100</text>
+<line x1="56" x2="736" y1="225.3" y2="225.3" stroke="#e6e6e6"/><text x="48" y="229.3" text-anchor="end" fill="#666666">200</text>
+<line x1="56" x2="736" y1="190.0" y2="190.0" stroke="#e6e6e6"/><text x="48" y="194.0" text-anchor="end" fill="#666666">300</text>
+<line x1="56" x2="736" y1="154.7" y2="154.7" stroke="#e6e6e6"/><text x="48" y="158.7" text-anchor="end" fill="#666666">400</text>
+<line x1="56" x2="736" y1="119.3" y2="119.3" stroke="#e6e6e6"/><text x="48" y="123.3" text-anchor="end" fill="#666666">500</text>
+<line x1="56" x2="736" y1="84.0" y2="84.0" stroke="#e6e6e6"/><text x="48" y="88.0" text-anchor="end" fill="#666666">600</text>
+<text x="56.0" y="314" text-anchor="middle" fill="#666666">0</text>
+<text x="169.3" y="314" text-anchor="middle" fill="#666666">30</text>
+<text x="282.7" y="314" text-anchor="middle" fill="#666666">60</text>
+<text x="396.0" y="314" text-anchor="middle" fill="#666666">90</text>
+<text x="509.3" y="314" text-anchor="middle" fill="#666666">120</text>
+<text x="622.7" y="314" text-anchor="middle" fill="#666666">150</text>
+<text x="736.0" y="314" text-anchor="middle" fill="#666666">180</text>
+<text x="736" y="332" text-anchor="end" fill="#666666" font-size="11">첫 기록 후 경과(초)</text>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="56.0,280.9 63.6,282.0 71.1,272.9 78.7,264.1 86.2,264.1 93.8,255.2 101.3,246.4 108.9,246.4 116.4,237.6 124.0,228.7 131.6,228.7 139.1,219.9 146.7,214.8 154.2,211.0 161.8,202.2 169.3,202.2"/>
+<circle cx="169.3" cy="202.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/><text x="179.3" y="206.2" fill="#191919" font-weight="600">강제 종료</text>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="56.0,289.7 63.6,280.7 71.1,280.7 78.7,271.9 86.2,263.1 93.8,263.1 101.3,254.2 108.9,245.4 116.4,245.4 124.0,236.6 131.6,227.7 139.1,227.7 146.7,218.9 154.2,210.1 161.8,210.1 169.3,201.2 176.9,192.4 184.4,192.4 192.0,183.6 199.6,174.7 207.1,176.0 214.7,166.7 222.2,157.8 229.8,157.8 237.3,149.0 244.9,140.2 256.2,140.2 263.8,131.3 271.3,122.5 278.9,122.5 286.4,113.6 294.0,290.3 301.6,290.3 309.1,290.3 316.7,281.5 324.2,272.6 331.8,272.6 339.3,263.8 346.9,255.0 354.4,255.0 362.0,246.1 369.6,237.3 377.1,238.4 384.7,229.5 392.2,220.7 399.8,220.7 407.3,211.9 414.9,203.0 422.4,203.0 430.0,194.2 437.6,185.4 445.1,185.4 452.7,176.5 460.2,167.7 467.8,167.7 475.3,158.9 482.9,150.0 490.4,150.0 498.0,141.2 505.6,132.4 513.1,132.4 520.7,123.5 528.2,114.7 535.8,114.7 543.3,273.7 550.9,273.8 558.4,273.8 566.0,273.8 573.6,273.8 581.1,264.9 588.7,264.9 596.2,256.1 603.8,247.3 611.3,247.3 618.9,238.4 626.4,229.6 634.0,229.6 641.6,220.8 649.1,211.9 656.7,211.9 664.2,203.1 671.8,194.3 679.3,194.3 686.9,185.4 694.4,176.6 705.8,176.6 713.3,167.8 720.9,159.3 728.4,159.3 736.0,150.5"/>
+</svg>
