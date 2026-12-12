@@ -38,23 +38,18 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 ├── Dockerfile            이미지를 만드는 방법
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── app/                  제공 앱 agent-leak-app-x86 을 두는 곳(저장소에는 올리지 않음)
-├── bin/                  컨테이너 안에서 쓰는 스크립트
-│   ├── monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
-│   ├── cpu_burst.sh      CPU를 약 0.1초 간격으로 정밀 측정
-│   ├── run_case.sh       한 조건으로 앱을 실행하고 증거를 수집
-│   └── run_all.sh        리포트에 쓴 15개 실험을 차례로 실행
-├── tools/plot.py         기록을 그래프(SVG)로 변환. 호스트에서 실행
+├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
 └── evidence/             실험별 기록과 그래프
 ```
 
-모든 스크립트와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
+`monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
 
 ### 앱 실행 조건 충족
 
 | 요구 조건 | 구성 | 부트 로그 |
 |---|---|---|
 | root가 아닌 계정 | `agent`(uid 1000) | `[1/6] Checking User Account [OK]` |
-| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 `run_case.sh` | `[2/6] Verifying Environment Variables [OK]` |
+| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 실행할 때 `export` | `[2/6] Verifying Environment Variables [OK]` |
 | `secret.key` | `$AGENT_HOME/api_keys/secret.key` | `[3/6] Checking Required Files [OK]` |
 | 15034 포트 | 컨테이너 안에서만 사용 | `[4/6] Checking Port Availability [OK]` |
 | 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `[5/6] Verifying Log Permission [OK]` |
@@ -83,40 +78,136 @@ docker-compose up -d --build
 > `docker: command not found`가 나오면 OrbStack의 명령 폴더를 PATH에 추가한다. 현재 터미널에만 적용된다.
 > `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`
 
-### 실험 실행
+### 수동 테스트
+
+터미널 2개를 쓴다. **터미널 1은 앱 실행**, **터미널 2는 관제와 상태 확인**이다. 기록은 `/evidence`에 저장하며, 이 폴더는 호스트의 `evidence/`와 연결되어 있다.
+
+| 테스트 | `T`(저장 폴더) | `MEMORY_LIMIT` | `CPU_MAX_OCCUPY` | `MULTI_THREAD_ENABLE` |
+|---|---|---:|---:|---|
+| OOM | `manual_oom` | 256 | 50 | false |
+| CPU 과점유 | `manual_cpu` | 512 | 100 | false |
+| Deadlock | `manual_deadlock` | 512 | 50 | true |
+| 정상(After) | `manual_healthy` | 512 | 50 | false |
+
+#### 터미널 1 – 앱 실행 (모든 테스트 공통)
 
 ```bash
-# 실험 하나만 실행한다.
-#   docker exec agent-leak   실행 중인 agent-leak 컨테이너 안에서 명령을 실행
-#   인자 순서: 이름  MEMORY_LIMIT  CPU_MAX_OCCUPY  MULTI_THREAD_ENABLE  최대 관찰 시간(초)
-docker exec agent-leak ./bin/run_case.sh my_oom      256 50  false 120   # OOM
-docker exec agent-leak ./bin/run_case.sh my_cpu      512 100 false 120   # CPU 과점유
-docker exec agent-leak ./bin/run_case.sh my_deadlock 512 50  true  60    # Deadlock
+# 컨테이너에 들어간다. -it 는 키보드 입력이 되는 터미널을 연결하는 옵션
+docker exec -it agent-leak bash
 
-# 리포트의 실험 전체를 다시 실행한다(약 25분). 이전 evidence 는 덮어쓴다.
-docker exec agent-leak ./bin/run_all.sh
+# 저장 폴더 이름과 조건을 정한다. 위 표에서 골라 값만 바꾼다.
+# export: 이 셸에서 실행하는 프로그램(앱)에도 변수가 전달되게 한다
+export T=manual_oom MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 
-# 기록으로 그래프를 다시 그린다(호스트에서 실행).
-python3 tools/plot.py
+# 저장 폴더를 만든다. -p 는 이미 있어도 오류를 내지 않는다
+mkdir -p /evidence/$T
 
-# 끝나면 컨테이너를 삭제한다. evidence/ 는 호스트에 남는다.
+# 이전 실행의 앱 로그를 지운다. 남아 있으면 LOG_IDLE 이 예전 로그를 기준으로 계산된다
+rm -f $AGENT_LOG_DIR/agent_app.log
+
+# 앱을 실행하면서 화면 출력을 파일에도 저장한다.
+#   time    끝난 뒤 걸린 시간을 표시한다. real 이 생존 시간이다
+#   script  화면에 나오는 내용을 파일로 저장하는 명령
+#     -q 안내 문구 줄이기  -e 앱의 종료 코드를 그대로 전달
+#     -f 출력될 때마다 바로 저장  -c 실행할 명령
+time script -qefc ./agent-leak-app /evidence/$T/app.log
+
+# 앱이 끝난 직후 종료 코드를 확인한다. $? 는 직전 명령의 종료 코드
+#   137 = 128 + 9(SIGKILL), 143 = 128 + 15(SIGTERM)
+echo "exit_code=$?"
+```
+
+> `./agent-leak-app > app.log`처럼 파일로 바로 저장하면 안 된다. 출력이 버퍼에 모였다가 강제 종료 때 사라져 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않는다.
+
+#### 터미널 2 – 관제 (모든 테스트 공통)
+
+앱이 빨리 끝나므로 미리 들어가 두었다가, 터미널 1에 `Agent READY`가 나오면 바로 `monitor.sh`를 실행한다.
+
+```bash
+docker exec -it agent-leak bash
+export T=manual_oom                # 터미널 1과 같은 이름
+
+# 2초마다 관제 결과를 화면에 보이면서 파일에도 저장한다.
+#   /dev/stdout  파일 대신 화면으로 출력하라는 뜻
+#   | tee 파일   받은 내용을 화면과 파일 양쪽에 쓴다
+# 앱이 끝나면 NOT RUNNING 을 남기고 스스로 끝난다.
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
+```
+
+OOM은 여기까지면 된다. CPU와 Deadlock은 아래를 추가로 실행한다. 각각 새 터미널에서 컨테이너에 들어가 `export T=...`부터 한다.
+
+#### CPU 추가 – 짧은 급상승 잡기
+
+```bash
+# 앱의 프로세스 번호를 PID 변수에 담는다.
+#   -n 가장 나중에 시작된 것(앱은 부모와 자식으로 뜨고 실제 작업은 자식이 한다)
+#   -x 이름이 정확히 같은 것만
+PID=$(pgrep -n -x agent-leak-app)
+
+# CPU 를 0.1초 간격으로 기록한다. 기본 간격으로는 0.1초짜리 급상승이 평균에 묻힌다.
+#   -b 글자로 출력(파일 저장용)  -d 0.1 간격  -n 600 최대 600번  -p 대상 프로세스
+#   grep -E "^top|agent-l"  시각 줄과 앱 줄만 남긴다
+#   --line-buffered         한 줄씩 바로 저장해, Ctrl+C 로 멈춰도 기록이 남는다
+top -b -d 0.1 -n 600 -p $PID | grep --line-buffered -E "^top|agent-l" > /evidence/$T/top.log
+
+# 끝나면 CPU 를 쓴 순간만 골라 본다. $9 는 아홉째 칸(%CPU)
+grep agent-l /evidence/$T/top.log | awk '$9 > 0'
+```
+
+#### Deadlock 추가 – 멈춘 상태 저장
+
+앱 로그가 `Status: BLOCKED`에서 멈춘 뒤 실행한다.
+
+```bash
+PID=$(pgrep -n -x agent-leak-app)
+
+# { } 로 묶은 명령들의 출력을 한 파일에 저장한다.
+{
+  date                                                            # 확인 시각
+  ps -ef | grep "[a]gent-leak-app"                                # 프로세스가 살아 있는지
+  ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                # 스레드별 상태와 잠든 위치
+  grep ctxt /proc/$PID/task/*/status                              # 스레드별 컨텍스트 스위치 횟수(1차)
+  sleep 10                                                        # 10초 기다린다
+  date
+  grep ctxt /proc/$PID/task/*/status                              # 2차. 1차와 같으면 실행된 적이 없다
+  top -H -b -n 1 -p $PID                                          # 스레드별 CPU, 메모리
+} | tee /evidence/$T/snapshot.txt
+
+# 앱은 스스로 끝나지 않으므로 종료를 요청한다(SIGTERM). 정상(After) 테스트도 이렇게 끝낸다.
+kill -TERM $PID
+```
+
+#### 끝난 뒤
+
+```bash
+# 저장된 파일을 확인한다(호스트에서 실행).
+ls evidence/manual_oom
+
+# 컨테이너를 삭제한다. evidence/ 는 호스트에 남는다.
 docker-compose down
 ```
 
-실험마다 `evidence/<이름>/`에 다음 파일이 생긴다.
+이 절차대로 세 장애를 한 번씩 다시 실행해 같은 결과를 확인했다.
 
-| 파일 | 내용 |
+| 테스트 | 결과 | 기록 |
+|---|---|---|
+| OOM | 32.7초, 종료 코드 137 | [manual_oom](evidence/manual_oom) |
+| CPU 과점유 | 30.3초, 종료 코드 143, `top -d 0.1`에서 최대 50.0% | [manual_cpu](evidence/manual_cpu) |
+| Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](evidence/manual_deadlock) |
+
+### evidence/의 기록
+
+| 폴더 | 내용 |
 |---|---|
-| `app.log` | 앱의 화면 출력 전체 |
-| `monitor.log` | `monitor.sh`의 2초 간격 관제 기록 |
-| `top.log` | 약 5초마다의 `top` 결과 |
-| `burst.log` | 0.1초 간격 CPU 측정(`cpu_burst_*`만) |
-| `snapshot.txt` | 관찰 종료 때 살아 있던 앱의 `ps`, `top -H` 결과 |
-| `result.txt` | 조건, 생존 시간, 종료 코드 |
+| `manual_*` | 위 수동 절차의 기록 |
+| `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
 
-### 장애를 손으로 확인할 때 쓰는 명령어
+반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
+그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
 
-`docker exec -it agent-leak bash`로 컨테이너에 들어가 실행한다(`-it`는 키보드 입력이 되는 터미널을 연결하는 옵션).
+### 확인용 명령어 모음
+
+컨테이너 안에서 실행한다.
 
 | 명령어 | 설명 | 볼 것 |
 |---|---|---|
@@ -157,9 +248,17 @@ docker-compose down
 **재현 명령**
 
 ```bash
-# MEMORY_LIMIT 만 256 으로 낮추고 나머지는 기준값을 쓴다. 최대 120초 관찰.
-docker exec agent-leak ./bin/run_case.sh oom_256_run1 256 50 false 120
+# 터미널 1: 컨테이너 안에서 조건을 정하고 앱을 실행한다
+export T=manual_oom MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
+time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
+
+# 터미널 2: 2초마다 관제해 화면과 파일에 남긴다
+export T=manual_oom
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
 ```
+
+명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
 
 **관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – 메모리만 늘고 CPU는 0~2%에 머문다.
 
@@ -250,12 +349,22 @@ RSS는 2초 간격 측정이라 종료 직전의 마지막 증가분이 빠질 �
 **재현 명령**
 
 ```bash
-# CPU_MAX_OCCUPY 만 100 으로 올리고 나머지는 기준값을 쓴다.
-docker exec agent-leak ./bin/run_case.sh cpu_100_run1 512 100 false 120
+# 터미널 1: 컨테이너 안에서 조건을 정하고 앱을 실행한다
+export T=manual_cpu MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
+mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
+time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
 
-# 이름이 cpu_burst 로 시작하면 0.1초 간격의 정밀 측정(burst.log)도 함께 남는다.
-docker exec agent-leak ./bin/run_case.sh cpu_burst_100 512 100 false 120
+# 터미널 2: 2초마다 관제해 화면과 파일에 남긴다
+export T=manual_cpu
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
+
+# 터미널 3: CPU 를 0.1초 간격으로 기록한다
+export T=manual_cpu
+PID=$(pgrep -n -x agent-leak-app)
+top -b -d 0.1 -n 600 -p $PID | grep --line-buffered -E "^top|agent-l" > /evidence/$T/top.log
 ```
+
+명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
 
 **종료 로그** ([app.log](evidence/cpu_100_run1/app.log))
 
@@ -277,7 +386,7 @@ Terminated
   17768 agent     30  10   23724  18344   9748 S   5.0   0.1   0:00.24 agent-l+
 ```
 
-그래서 측정 간격을 0.1초로 줄여 다시 쟀다([burst.log](evidence/cpu_burst_100/burst.log)). 앱은 **약 3.1초마다 0.1초 동안만** CPU를 쓰고 나머지는 쉬고 있었고, 그 순간의 실측값은 로그와 일치했다.
+그래서 측정 간격을 0.1초로 줄여 다시 쟀다([burst.log](evidence/cpu_burst_100/burst.log)). 앱은 **약 3.1초마다 0.1초 동안만** CPU를 쓰고 나머지는 쉬고 있었고, 그 순간의 실측값은 로그와 일치했다. `top -d 0.1`로 재도 최대 50.0%가 잡힌다([top.log](evidence/manual_cpu/top.log)). 다만 `top`은 0.01초 단위로 세어 약 10% 단위의 거친 값이 나온다.
 
 | 앱 로그 시각 | 로그의 Current Load | 0.1초 실측 CPU |
 |---|---:|---:|
@@ -356,9 +465,25 @@ PID는 그대로 있고 오류 메시지도 종료도 없다. 180초를 지켜�
 **재현 명령**
 
 ```bash
-# MULTI_THREAD_ENABLE 만 true 로 바꾼다. 스스로 끝나지 않으므로 180초 뒤 상태를 기록하고 종료시킨다.
-docker exec agent-leak ./bin/run_case.sh deadlock_run1 512 50 true 180
+# 터미널 1: 컨테이너 안에서 조건을 정하고 앱을 실행한다
+export T=manual_deadlock MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
+mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log
+time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
+
+# 터미널 2: 2초마다 관제해 화면과 파일에 남긴다
+export T=manual_deadlock
+./bin/monitor.sh /dev/stdout 2 | tee /evidence/$T/monitor.log
+
+# 터미널 3: 로그가 멈춘 뒤 상태를 확인하고, 스스로 끝나지 않으므로 종료시킨다
+PID=$(pgrep -n -x agent-leak-app)
+ps -ef | grep "[a]gent-leak-app"                     # 프로세스가 살아 있는지
+ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID     # 스레드별 상태와 잠든 위치
+grep ctxt /proc/$PID/task/*/status                   # 10초 간격으로 두 번 실행해 비교
+top -H -b -n 1 -p $PID                               # 스레드별 CPU, 메모리
+kill -TERM $PID
 ```
+
+명령마다의 설명은 [수동 테스트](#수동-테스트)에 있다.
 
 아래 시스템 도구 출력은 모두 [snapshot.txt](evidence/deadlock_run1/snapshot.txt)에 있다.
 
@@ -591,5 +716,5 @@ PID가 있음(`ps -ef`) → CPU 0%(`top -H`) → 로그가 171초째 정지 → 
 
 - 원인 분석은 로그와 시스템 도구의 관찰에 근거한 추론이다. 소스 코드로 확인하지 않았다.
 - After는 600초까지만 관찰했으므로 그 이후의 안정성은 확인하지 않았다.
-- 앱 출력을 파이프로 바로 받으면 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않았다. `run_case.sh`는 가상 터미널(`script` 명령)을 붙여 해결했다.
+- 앱 출력을 파이프로 바로 받으면 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않았다. 가상 터미널을 붙여 주는 `script` 명령으로 실행해 해결했다.
 - `monitor.sh`는 2초 간격이라 종료 직전 최대 2초의 변화는 놓칠 수 있다.

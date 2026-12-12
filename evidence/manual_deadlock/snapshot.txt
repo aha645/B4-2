@@ -1,0 +1,35 @@
+Sat Dec 12 20:02:04 KST 2026
+agent       5364       0  0 20:01 pts/0    00:00:00 bash -c mkdir -p /evidence/$T; rm -f $AGENT_LOG_DIR/agent_app.log; time script -qefc ./agent-leak-app /evidence/$T/app.log; echo "exit_code=$?"
+agent       5371    5364  0 20:01 pts/0    00:00:00 script -qefc ./agent-leak-app /evidence/manual_deadlock/app.log
+agent       5372    5371  0 20:01 pts/1    00:00:00 sh -c ./agent-leak-app
+agent       5373    5372  0 20:01 pts/1    00:00:00 ./agent-leak-app
+agent       5374    5373  0 20:01 pts/1    00:00:00 ./agent-leak-app
+agent       5375       0  0 20:01 ?        00:00:00 bash -c ./bin/monitor.sh /dev/stdout 2 > /evidence/$T/monitor.log & sleep 25; PID=$(pgrep -n -x agent-leak-app); { date; ps -ef | grep "[a]gent-leak-app"; ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID; grep ctxt /proc/$PID/task/*/status; sleep 10; date; grep ctxt /proc/$PID/task/*/status; top -H -b -n 1 -p $PID; } | tee /evidence/$T/snapshot.txt; kill -TERM $PID; wait; tail -2 /evidence/$T/monitor.log
+agent       5621    5375  0 20:02 ?        00:00:00 bash -c ./bin/monitor.sh /dev/stdout 2 > /evidence/$T/monitor.log & sleep 25; PID=$(pgrep -n -x agent-leak-app); { date; ps -ef | grep "[a]gent-leak-app"; ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID; grep ctxt /proc/$PID/task/*/status; sleep 10; date; grep ctxt /proc/$PID/task/*/status; top -H -b -n 1 -p $PID; } | tee /evidence/$T/snapshot.txt; kill -TERM $PID; wait; tail -2 /evidence/$T/monitor.log
+    PID     TID STAT     TIME WCHAN                COMMAND
+   5374    5374 SNl+ 00:00:00 futex_wait           agent-leak-app
+   5374    5428 SNl+ 00:00:00 futex_wait           agent-leak-app
+   5374    5429 SNl+ 00:00:00 futex_wait           agent-leak-app
+/proc/5374/task/5374/status:voluntary_ctxt_switches:	12
+/proc/5374/task/5374/status:nonvoluntary_ctxt_switches:	1
+/proc/5374/task/5428/status:voluntary_ctxt_switches:	10
+/proc/5374/task/5428/status:nonvoluntary_ctxt_switches:	1
+/proc/5374/task/5429/status:voluntary_ctxt_switches:	7
+/proc/5374/task/5429/status:nonvoluntary_ctxt_switches:	0
+Sat Dec 12 20:02:14 KST 2026
+/proc/5374/task/5374/status:voluntary_ctxt_switches:	12
+/proc/5374/task/5374/status:nonvoluntary_ctxt_switches:	1
+/proc/5374/task/5428/status:voluntary_ctxt_switches:	10
+/proc/5374/task/5428/status:nonvoluntary_ctxt_switches:	1
+/proc/5374/task/5429/status:voluntary_ctxt_switches:	7
+/proc/5374/task/5429/status:nonvoluntary_ctxt_switches:	0
+top - 20:02:14 up  4:23,  0 users,  load average: 0.09, 0.13, 0.13
+Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.0 us,  0.0 sy,  2.1 ni, 97.9 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  16064.1 total,  15330.0 free,    609.1 used,    125.0 buff/cache
+MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15223.8 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   5374 agent     30  10  170164  15236   6632 S   0.0   0.1   0:00.05 agent-l+
+   5428 agent     30  10  170164  15236   6632 S   0.0   0.1   0:00.00 agent-l+
+   5429 agent     30  10  170164  15236   6632 S   0.0   0.1   0:00.00 agent-l+

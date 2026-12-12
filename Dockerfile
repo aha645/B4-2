@@ -37,7 +37,7 @@ RUN useradd -m -s /bin/bash agent
 
 # 앱이 요구하는 환경 변수 중 값이 변하지 않는 것들.
 # AGENT_HOME 을 먼저 선언해야 다음 ENV 에서 $AGENT_HOME 으로 쓸 수 있다.
-# 실험마다 바뀌는 MEMORY_LIMIT, CPU_MAX_OCCUPY, MULTI_THREAD_ENABLE 은 run_case.sh 가 설정한다.
+# 실험마다 바뀌는 MEMORY_LIMIT, CPU_MAX_OCCUPY, MULTI_THREAD_ENABLE 은 앱을 실행할 때 export 로 정한다.
 #   AGENT_PORT        앱이 여는 포트(15034 고정)
 #   AGENT_UPLOAD_DIR  업로드 폴더(있어야 부팅됨)
 #   AGENT_KEY_PATH    키 폴더(있어야 부팅됨)
@@ -71,6 +71,6 @@ USER agent
 WORKDIR $AGENT_HOME
 
 # CMD: 컨테이너가 시작될 때 실행할 명령. 컨테이너는 이 명령이 끝나면 꺼지므로
-# 끝나지 않는 sleep 으로 켜 두고, 앱은 docker exec 로 실험마다 따로 실행한다.
+# 끝나지 않는 sleep 으로 켜 두고, 앱은 docker exec 로 들어가 손으로 실행한다.
 # 앱을 CMD 로 두면 앱이 죽을 때 컨테이너도 꺼져 종료 직후의 상태를 볼 수 없다.
 CMD ["sleep", "infinity"]
