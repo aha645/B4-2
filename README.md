@@ -1,0 +1,589 @@
+# B4-2 시스템 장애 분석 리포트
+
+제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OOM, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
+수치와 로그는 모두 2026-12-12에 컨테이너에서 직접 얻은 것이며, 원본은 [evidence/](evidence/)에 있다.
+
+## 결과 요약
+
+기준 조건에서 **변수 하나만** 바꿔 비교했다. 기준은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
+
+| 장애 | 바꾼 변수 | Before | After(기준 조건) |
+|---|---|---|---|
+| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(3회 모두, 종료 코드 137) | 600초 동안 생존 |
+| [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 34~37초에 Watchdog 종료(3회 모두, 종료 코드 143) | 600초 동안 생존 |
+| [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초 만에 멈춤(3회 모두), 프로세스는 남음 | 600초 동안 로그 계속 기록 |
+
+After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 직접 종료시켰다.
+
+- 보너스: [스케줄링 알고리즘 추론](#보너스-스케줄링-알고리즘-추론) – Round-Robin
+
+## 목차
+
+1. [환경 구성](#1-환경-구성)
+2. [실행 방법과 명령어 설명](#2-실행-방법과-명령어-설명)
+3. 리포트: [OOM](#리포트-1-oom) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock)
+4. [보너스](#보너스-스케줄링-알고리즘-추론)
+5. [핵심 질문과 답변](#핵심-질문과-답변) – 미션 목표 4가지, 20문항
+6. [한계](#한계)
+
+---
+
+## 1. 환경 구성
+
+### 폴더 구조
+
+```text
+.
+├── README.md             이 문서
+├── Dockerfile            이미지를 만드는 방법
+├── docker-compose.yml    컨테이너를 실행하는 설정
+├── app/                  제공 앱 agent-leak-app-x86 을 두는 곳(저장소에는 올리지 않음)
+├── bin/                  컨테이너 안에서 쓰는 스크립트
+│   ├── monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록
+│   ├── cpu_burst.sh      CPU를 약 0.1초 간격으로 정밀 측정
+│   ├── run_case.sh       한 조건으로 앱을 실행하고 증거를 수집
+│   └── run_all.sh        리포트에 쓴 15개 실험을 차례로 실행
+├── tools/plot.py         기록을 그래프(SVG)로 변환. 호스트에서 실행
+└── evidence/             실험별 기록과 그래프
+```
+
+모든 스크립트와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
+
+### 앱 실행 조건 충족
+
+| 요구 조건 | 구성 | 부트 로그 |
+|---|---|---|
+| root가 아닌 계정 | `agent`(uid 1000) | `[1/6] Checking User Account [OK]` |
+| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 `run_case.sh` | `[2/6] Verifying Environment Variables [OK]` |
+| `secret.key` | `$AGENT_HOME/api_keys/secret.key` | `[3/6] Checking Required Files [OK]` |
+| 15034 포트 | 컨테이너 안에서만 사용 | `[4/6] Checking Port Availability [OK]` |
+| 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `[5/6] Verifying Log Permission [OK]` |
+| 3개 제한값의 범위 | 실험별로 지정 | `[6/6] Verifying Mission Environment [OK]` |
+
+장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 2코어의 상한을 두고 포트는 호스트에 공개하지 않았다.
+바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
+
+---
+
+## 2. 실행 방법과 명령어 설명
+
+### 처음 준비
+
+```bash
+# 제공 앱을 프로젝트의 app/ 폴더로 복사한다. (cp 원본 대상)
+cp ~/Downloads/agent-app-leak/agent-leak-app-x86 app/
+
+# 이미지를 빌드하고 컨테이너를 실행한다.
+#   up       컨테이너를 만들고 시작
+#   -d       백그라운드로 실행(터미널을 계속 쓸 수 있음)
+#   --build  스크립트를 고쳤을 때 반영되도록 이미지를 다시 빌드
+docker-compose up -d --build
+```
+
+> `docker: command not found`가 나오면 OrbStack의 명령 폴더를 PATH에 추가한다. 현재 터미널에만 적용된다.
+> `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`
+
+### 실험 실행
+
+```bash
+# 실험 하나만 실행한다.
+#   docker exec agent-leak   실행 중인 agent-leak 컨테이너 안에서 명령을 실행
+#   인자 순서: 이름  MEMORY_LIMIT  CPU_MAX_OCCUPY  MULTI_THREAD_ENABLE  최대 관찰 시간(초)
+docker exec agent-leak ./bin/run_case.sh my_oom      256 50  false 120   # OOM
+docker exec agent-leak ./bin/run_case.sh my_cpu      512 100 false 120   # CPU 과점유
+docker exec agent-leak ./bin/run_case.sh my_deadlock 512 50  true  60    # Deadlock
+
+# 리포트의 실험 전체를 다시 실행한다(약 25분). 이전 evidence 는 덮어쓴다.
+docker exec agent-leak ./bin/run_all.sh
+
+# 기록으로 그래프를 다시 그린다(호스트에서 실행).
+python3 tools/plot.py
+
+# 끝나면 컨테이너를 삭제한다. evidence/ 는 호스트에 남는다.
+docker-compose down
+```
+
+실험마다 `evidence/<이름>/`에 다음 파일이 생긴다.
+
+| 파일 | 내용 |
+|---|---|
+| `app.log` | 앱의 화면 출력 전체 |
+| `monitor.log` | `monitor.sh`의 2초 간격 관제 기록 |
+| `top.log` | 약 5초마다의 `top` 결과 |
+| `burst.log` | 0.1초 간격 CPU 측정(`cpu_burst_*`만) |
+| `snapshot.txt` | 관찰 종료 때 살아 있던 앱의 `ps`, `top -H` 결과 |
+| `result.txt` | 조건, 생존 시간, 종료 코드 |
+
+### 장애를 손으로 확인할 때 쓰는 명령어
+
+`docker exec -it agent-leak bash`로 컨테이너에 들어가 실행한다(`-it`는 키보드 입력이 되는 터미널을 연결하는 옵션).
+
+| 명령어 | 설명 | 볼 것 |
+|---|---|---|
+| `ps -ef \| grep "[a]gent-leak-app"` | `-e` 모든 프로세스, `-f` 자세히. `[a]`로 쓰면 grep 자신은 결과에서 빠진다 | PID가 있으면 살아 있음 |
+| `PID=$(pgrep -n -x agent-leak-app)` | 이름이 정확히 같은(`-x`) 프로세스 중 가장 나중에 시작된(`-n`) 것의 번호를 변수에 저장. 앱은 부모와 자식으로 뜨며 실제 작업은 자식이 한다 | 아래 명령에 `$PID`로 사용 |
+| `ps -L -o tid,stat,time,wchan:20 -p $PID` | `-L` 스레드마다 한 줄, `-o` 출력할 항목, `-p` 대상. `wchan`은 잠든 커널 함수 | `futex_wait`이면 락 대기 |
+| `top -H -p $PID` | `-H` 스레드별 표시. `q`로 종료 | `%CPU`, `RES`, `TIME+`의 변화 |
+| `grep VmRSS /proc/$PID/status` | 커널이 알려 주는 물리 메모리 사용량 | 반복 실행하며 증가 확인 |
+| `grep ctxt /proc/$PID/task/*/status` | 스레드별로 CPU를 받았다 놓은 횟수 | 늘지 않으면 실행된 적 없음 |
+| `tail -f $AGENT_LOG_DIR/agent_app.log` | `-f` 새로 추가되는 줄을 계속 표시. `Ctrl+C`로 종료 | 로그가 멈췄는지 |
+| `kill -TERM $PID` | 종료 요청(SIGTERM, 15번) | 듣지 않을 때만 `kill -KILL`(9번) |
+
+### 관제 기록 읽는 법
+
+```text
+[2026-12-12 18:28:24] PROCESS:agent-leak-app PID:13176 CPU:0.5% SYS_CPU:3.0% MEM:1.03% RSS:165.4MB THR:1 STATE:S LOG_IDLE:1s DISK:1%
+```
+
+- `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
+- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 메모리 16GB로 나눈 비율이다.
+- `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
+
+---
+
+# 리포트 1. OOM
+
+**[Bug] OOM - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
+
+## 1. Description (현상 설명)
+
+`MEMORY_LIMIT=256`으로 실행하면 메모리가 3초마다 25MB씩 늘다가, 약 33초에 `SELF-TERMINATED` 메시지와 함께 프로세스가 사라진다.
+사용자의 조작 없이 매번 발생하며, 3회의 생존 시간은 32.7초, 32.5초, 32.7초로 거의 같았다.
+
+## 2. Evidence & Logs (증거 자료)
+
+**재현 명령**
+
+```bash
+# MEMORY_LIMIT 만 256 으로 낮추고 나머지는 기준값을 쓴다. 최대 120초 관찰.
+docker exec agent-leak ./bin/run_case.sh oom_256_run1 256 50 false 120
+```
+
+**관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – 메모리만 늘고 CPU는 0~2%에 머문다.
+
+```text
+[18:28:08] CPU:0.0% MEM:0.26% RSS:42.6MB   STATE:S
+[18:28:16] CPU:0.0% MEM:0.56% RSS:90.4MB   STATE:S
+[18:28:24] CPU:0.5% MEM:1.03% RSS:165.4MB  STATE:S
+[18:28:32] CPU:0.5% MEM:1.43% RSS:229.7MB  STATE:R
+[18:28:38] CPU:0.0% MEM:1.65% RSS:265.5MB  STATE:S
+[18:28:40] NOT RUNNING
+```
+
+**종료 직전과 직후의 앱 로그** ([app.log](evidence/oom_256_run1/app.log))
+
+```text
+18:28:35,616 [INFO] [MemoryWorker] Current Heap: 250MB
+18:28:38,668 [INFO] [MemoryWorker] Current Heap: 275MB
+18:28:38,668 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
+18:28:38,668 [CRITICAL] [MemoryGuard] Self-terminating process 13176 to prevent system instability.
+>>> [SYSTEM] SELF-TERMINATED (Memory Limit Exceeded) <<<
+Killed
+```
+
+종료 코드는 **137**(128 + 9)로, SIGKILL로 종료됐다는 뜻이다.
+
+## 3. Root Cause Analysis (원인 분석)
+
+**메모리 누수로 판단한 근거**
+- 로그의 Heap이 25, 50, … 275MB로 한 번도 줄지 않고 일정하게 늘었다(약 8MB/초).
+- 관제의 RSS도 함께 늘었다. 숫자만 예약된 것이 아니라 물리 메모리를 실제로 차지했다.
+- 따라서 할당한 데이터를 어딘가에서 계속 참조해 해제되지 않는 누수로 추론했다. 소스 코드로 확인한 것은 아니다.
+
+**종료시킨 주체는 커널이 아니라 앱 자신이다**
+- 종료 직전 시스템 메모리 사용률은 1.65%, 컨테이너 상한은 1GB로 여유가 있었다. 커널의 OOM Killer가 나설 상황이 아니다.
+- 한도를 확인하고 종료를 알린 로그의 주체가 `MemoryGuard`이며, 한도를 100으로 낮추면 종료도 100MB에서 일어난다.
+- 한도가 256MB인데 275MB에서 종료된 이유는 25MB 단위로 할당한 직후에 검사하기 때문이다(250은 통과, 275는 초과).
+
+**관련 OS 동작 원리**
+- 프로세스의 메모리는 코드, 데이터, 힙, 스택으로 나뉜다. 실행 중 만든 데이터는 힙에 쌓이며, 참조가 남아 있으면 가비지 컬렉터도 회수하지 못한다.
+- 누수를 방치하면 다른 프로세스가 쓸 메모리가 줄고, 커널이 파일 캐시를 비우고 스왑을 쓰면서 시스템 전체가 느려진다. 그래도 부족하면 커널의 OOM Killer가 프로세스를 골라 죽이는데, 그 대상이 누수와 무관한 프로세스일 수도 있다.
+- MemoryGuard는 그 전에 문제의 프로세스만 끝내 피해를 막는 장치다. SIGKILL은 프로세스가 가로챌 수 없어 확실히 종료되지만, 저장이나 정리 작업도 하지 못한다.
+
+## 4. Workaround & Verification (조치 및 검증)
+
+**조치:** `MEMORY_LIMIT`을 256에서 512로 올렸다.
+
+![메모리 추이](evidence/oom.svg)
+
+| MEMORY_LIMIT | 생존 시간 | 관측한 최대 RSS | 결과 |
+|---:|---:|---:|---|
+| 100 | 11.4초 | 92.6MB | MemoryGuard 강제 종료(137) |
+| **256 (Before)** | **32.7 / 32.5 / 32.7초** | 265.5 / 272.2 / 276.7MB | MemoryGuard 강제 종료(137) |
+| 257 | 120초 이상(관찰 종료) | 268.1MB | 275MB마다 정리하며 계속 실행 |
+| **512 (After)** | **600초 이상(관찰 종료)** | 516.1MB | 525MB마다 정리하며 계속 실행 |
+
+RSS는 2초 간격 측정이라 종료 직전의 마지막 증가분이 빠질 수 있다.
+
+**한도를 올려서 시간을 번 것만이 아니다.** 100에서 256으로 올렸을 때는 한도에 비례해 수명이 늘었을 뿐 결국 종료됐다.
+반면 257부터는 한도에 닿아도 종료하지 않고 메모리를 비운다.
+
+```text
+18:18:46,378 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
+18:18:46,390 [INFO] [System] Memory Cache Flushed. Process Stabilized.
+```
+
+600초 동안 이 정리가 약 66초 간격으로 9번 일어났다. 즉 이 앱은 설정이 권장값(`Recommend Over 256MB`)을 만족하는지에 따라 한도 도달 시의 동작 자체가 달라진다.
+
+**근본 해결 제안**
+- 쌓인 데이터를 한도 도달 전에 주기적으로 해제하거나, 최대 크기가 정해진 캐시(LRU 등)로 바꾼다.
+- 권장값보다 낮은 `MEMORY_LIMIT`은 경고에 그치지 말고 부팅 단계에서 막는다.
+- 한도의 80% 같은 지점에서 미리 경고해 종료 전에 대응할 시간을 확보한다.
+
+---
+
+# 리포트 2. CPU 과점유
+
+**[Bug] CPU 과점유 - CpuWorker 부하가 50%를 넘어 Watchdog이 프로세스를 SIGTERM으로 종료**
+
+## 1. Description (현상 설명)
+
+`CPU_MAX_OCCUPY=100`으로 실행하면 CpuWorker의 부하가 5%에서 계속 오르다가 50%를 넘는 순간 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)` 메시지와 함께 종료된다.
+3회 모두 발생했고 생존 시간은 33.6초, 36.6초, 36.7초였다. 부하 증가 폭이 매번 달라 시간도 조금씩 다르다.
+
+## 2. Evidence & Logs (증거 자료)
+
+**재현 명령**
+
+```bash
+# CPU_MAX_OCCUPY 만 100 으로 올리고 나머지는 기준값을 쓴다.
+docker exec agent-leak ./bin/run_case.sh cpu_100_run1 512 100 false 120
+
+# 이름이 cpu_burst 로 시작하면 0.1초 간격의 정밀 측정(burst.log)도 함께 남는다.
+docker exec agent-leak ./bin/run_case.sh cpu_burst_100 512 100 false 120
+```
+
+**종료 로그** ([app.log](evidence/cpu_100_run1/app.log))
+
+```text
+18:32:28,115 [INFO] [CpuWorker] Current Load: 45.06%
+18:32:31,223 [INFO] [CpuWorker] Current Load: 46.14%
+18:32:34,340 [INFO] [CpuWorker] Current Load: 53.11%
+18:32:34,441 [CRITICAL] [CpuWorker] CPU Threshold Violated! (53.11%).
+>>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
+Terminated
+```
+
+종료 코드는 **143**(128 + 15)으로, SIGTERM으로 종료됐다는 뜻이다.
+
+**일반적인 관제로는 급상승이 거의 보이지 않았다.** 로그는 50%를 말하는데 `monitor.sh`(2초 평균)는 최대 2.5%, `top`(1초 평균)은 최대 5.0%였다([top.log](evidence/cpu_100_run1/top.log)).
+
+```text
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+  17768 agent     30  10   23724  18344   9748 S   5.0   0.1   0:00.24 agent-l+
+```
+
+그래서 측정 간격을 0.1초로 줄여 다시 쟀다([burst.log](evidence/cpu_burst_100/burst.log)). 앱은 **약 3.1초마다 0.1초 동안만** CPU를 쓰고 나머지는 쉬고 있었고, 그 순간의 실측값은 로그와 일치했다.
+
+| 앱 로그 시각 | 로그의 Current Load | 0.1초 실측 CPU |
+|---|---:|---:|
+| 18:44:19.9 | 11.53% | 11.6% |
+| 18:44:23.0 | 11.97% | 12.0% |
+| 18:44:29.2 | 28.61% | 28.3% (두 구간에 걸쳐 12.8 + 15.5) |
+| 18:44:32.3 | 38.00% | 37.4% |
+| 18:44:38.6 | 46.91% | 46.3% |
+| 18:44:41.7 | **51.04%** | **51.1%** → 직후 Watchdog 종료 |
+
+**시스템 전체의 부하가 아니다.** 같은 시간 `SYS_CPU`는 0.8~4.0%로 낮았다. 오른 것은 `agent-leak-app`뿐이다.
+
+## 3. Root Cause Analysis (원인 분석)
+
+**원인:** `CPU_MAX_OCCUPY`는 CpuWorker가 부하를 어디까지 올릴지 정하는 값이고, Watchdog의 기준은 이와 별개로 50%에 고정되어 있는 것으로 보인다.
+
+| CPU_MAX_OCCUPY | 종료 시점의 부하 | 해석 |
+|---:|---|---|
+| 100 | 53.11 / 50.46 / 50.69% | 설정값 100에 한참 못 미쳤는데 종료 |
+| 51 | 51% | 50을 1만 넘겨도 종료 |
+| 50 | 50.00%에서 스스로 낮춤 | 초과하지 않아 종료되지 않음 |
+
+상한을 50보다 크게 잡으면 부하가 스스로 멈추기 전에 Watchdog 기준을 먼저 넘는다. 앱도 부팅 때 `WARNING: Recommend Under 50%`로 알린다.
+
+**오류가 아닌 보호 조치였다는 근거**
+- 예외나 비정상 종료(segfault 등)의 흔적이 없고, `CPU Threshold Violated` 판정 → `WATCHDOG` 종료 안내 → SIGTERM 순서로 진행됐다.
+- 종료 코드 143이 안내 문구의 SIGTERM과 일치한다.
+- 4회(설정값 100과 51) 모두 50%를 넘긴 첫 측정에서만 발동했다.
+
+**관련 OS 동작 원리**
+- CPU 스케줄러는 실행할 프로세스들에 시간을 나눠 준다. 한 프로세스가 CPU를 계속 차지하면 다른 프로세스가 차례를 기다리는 시간(실행 큐 대기)이 길어져 시스템 전체의 응답이 느려진다.
+- Watchdog은 기준을 넘긴 프로세스를 끝내 이를 예방한다. SIGTERM은 SIGKILL과 달리 프로세스가 받아서 정리할 기회가 있는 신호다.
+- 이 앱은 `nice=10`으로 우선순위도 낮춰 두었다(`top`의 NI 열). CPU가 부족할 때 다른 프로세스에 양보한다.
+
+## 4. Workaround & Verification (조치 및 검증)
+
+**조치:** `CPU_MAX_OCCUPY`를 100에서 50으로 낮췄다.
+
+![CPU 부하 추이](evidence/cpu.svg)
+
+| | Before (100) | After (50) |
+|---|---|---|
+| 생존 시간 | 33.6 / 36.6 / 36.7초 | 600초 이상(관찰 종료) |
+| 부하의 변화 | 50%를 넘을 때까지 상승 | 5~50% 사이를 반복 |
+| 종료 | Watchdog SIGTERM(143) | 없음 |
+
+After에서는 50%에 닿으면 스스로 부하를 낮춘다. 600초 동안 10번 반복했다.
+
+```text
+18:18:18,848 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
+18:18:53,118 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
+```
+
+> 참고: After에서는 MemoryWorker도 함께 돌아, 두 작업이 겹친 순간 프로세스 전체의 0.1초 실측이 73.4%까지 올랐지만 종료되지 않았다([burst.log](evidence/cpu_burst_50/burst.log)). Watchdog이 보는 값은 프로세스 전체가 아니라 CpuWorker의 부하로 추정된다.
+
+**근본 해결 제안**
+- 무거운 계산을 작게 나누고 사이에 쉬게 하거나, 작업량 제한(rate limit)을 둔다.
+- `CPU_MAX_OCCUPY`가 Watchdog 기준을 넘지 못하게 부팅 단계에서 막는다.
+- 1초 이상의 평균만 보는 관제는 짧은 급상승을 놓친다. 순간 최댓값도 수집한다.
+
+---
+
+# 리포트 3. Deadlock
+
+**[Bug] Deadlock - 두 스레드가 서로의 락을 기다려 프로세스가 살아 있는 채로 무응답**
+
+## 1. Description (현상 설명)
+
+`MULTI_THREAD_ENABLE=true`로 실행하면 앱 시작 약 7초 뒤 `Status: BLOCKED` 로그를 끝으로 모든 출력이 멈춘다.
+PID는 그대로 있고 오류 메시지도 종료도 없다. 180초를 지켜봐도 풀리지 않았고, 3회 모두 같은 지점에서 멈췄다.
+
+## 2. Evidence & Logs (증거 자료)
+
+**재현 명령**
+
+```bash
+# MULTI_THREAD_ENABLE 만 true 로 바꾼다. 스스로 끝나지 않으므로 180초 뒤 상태를 기록하고 종료시킨다.
+docker exec agent-leak ./bin/run_case.sh deadlock_run1 512 50 true 180
+```
+
+아래 시스템 도구 출력은 모두 [snapshot.txt](evidence/deadlock_run1/snapshot.txt)에 있다.
+
+**① 프로세스는 살아 있다** (`ps -ef | grep agent-leak-app`)
+
+```text
+agent      20594   20593  0 18:34 pts/0    00:00:00 ./agent-leak-app
+agent      20596   20594  0 18:34 pts/0    00:00:00 ./agent-leak-app
+```
+
+**② 로그는 171초째 멈췄다** – 마지막 기록 `18:34:30`, 확인 시각 `18:37:21`
+
+**③ CPU를 전혀 쓰지 않는다** (`top -H`, 스레드별)
+
+```text
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+  20596 agent     30  10  170164  11020   2392 S   0.0   0.1   0:00.04 agent-l+
+  20745 agent     30  10  170164  11020   2392 S   0.0   0.1   0:00.00 agent-l+
+  20746 agent     30  10  170164  11020   2392 S   0.0   0.1   0:00.00 agent-l+
+```
+
+**④ 10초 동안 어떤 스레드도 실행되지 않았다** (`ps -L`과 `/proc/PID/task/*/status`)
+
+| 스레드(TID) | 잠든 위치(WCHAN) | 자발적 전환 18:37:21 → 18:37:31 | 비자발적 전환 |
+|---|---|---|---|
+| 20596 | `futex_wait` | 13 → 13 | 2 → 2 |
+| 20745 | `futex_wait` | 3 → 3 | 2 → 2 |
+| 20746 | `futex_wait` | 7 → 7 | 0 → 0 |
+
+**⑤ 마지막 앱 로그** ([app.log](evidence/deadlock_run1/app.log))
+
+```text
+18:34:28,433 [Worker-Thread-1] LOCK ACQUIRED: [Shared_Memory_A]. (Holding...)
+18:34:28,433 [Worker-Thread-2] LOCK ACQUIRED: [Socket_Pool_B]. (Holding...)
+18:34:28,433 [AgentWorker] Waiting for worker threads to complete transactions...
+18:34:30,443 [Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+18:34:30,444 [Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+18:34:30,444 [Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+18:34:30,444 [Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+```
+
+> 180초 동안 RSS는 17.9MB에서 10.8MB로 줄었다. 앱이 동작한 것이 아니다. `top`의 SHR(파일에서 읽어 온 공유 메모리)이 줄어든 만큼 RES도 줄었으므로, 쓰지 않는 페이지를 커널이 회수한 것으로 보인다.
+
+## 3. Root Cause Analysis (원인 분석)
+
+로그에서 각 스레드가 가진 것과 기다리는 것을 정리하면 원이 만들어진다.
+
+```text
+Worker-Thread-1 ──기다림──▶ Socket_Pool_B
+      ▲                          │
+   보유 중                     보유 중
+      │                          ▼
+Shared_Memory_A ◀──기다림── Worker-Thread-2
+```
+
+Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thread-2가 끝나야 B가 풀리고, B가 풀려야 Thread-1이 끝난다. 누구도 먼저 끝날 수 없다.
+
+**교착상태 4대 조건이 모두 성립한다**
+
+| 조건 | 의미 | 근거 |
+|---|---|---|
+| 상호 배제 | 자원을 한 번에 하나만 쓴다 | `Strict resource locking is enabled`, 상대가 가진 락을 얻지 못함 |
+| 점유 대기 | 가진 채로 다른 것을 기다린다 | `LOCK ACQUIRED … (Holding...)` 뒤 `WAITING for …` |
+| 비선점 | 남의 자원을 빼앗을 수 없다 | 180초 동안 락이 회수되지 않음 |
+| 순환 대기 | 기다림이 원을 이룬다 | T1 → B → T2 → A → T1 |
+
+식사하는 철학자들 문제에서 모두가 왼쪽 포크를 든 채 오른쪽 포크를 기다리는 상황과 같다.
+
+**단순히 쉬고 있는 상태와의 차이**
+- `futex`는 리눅스에서 락을 기다릴 때 쓰는 기능이다. 세 스레드 모두 `futex_wait`에서 잠들어 있고, 깨워 줄 스레드가 없다. 메인 스레드는 로그의 `Waiting for worker threads`대로 두 워커가 끝나기를 기다리는 것으로 보인다.
+- 정상 실행 때도 CPU는 대부분 0%에 가깝고 상태도 `S`다. 하지만 워커는 시간이 되면 깨어나는 `do_select`에 있고 전환 횟수가 계속 늘었다([healthy/snapshot.txt](evidence/healthy/snapshot.txt): 646 → 655).
+- 그래서 CPU 0%나 PID 유무만으로는 판단할 수 없고, 로그 정체와 전환 횟수를 함께 봐야 한다.
+
+## 4. Workaround & Verification (조치 및 검증)
+
+**조치:** 멈춘 프로세스를 `kill -TERM`으로 종료하고(종료 코드 143, 정상적으로 종료됨) `MULTI_THREAD_ENABLE`을 false로 바꿔 다시 실행했다.
+
+![로그 정체 시간](evidence/deadlock.svg)
+
+| | Before (true) | After (false) |
+|---|---|---|
+| 프로세스 | 살아 있음 | 살아 있음 |
+| 마지막 로그 이후 시간 | 181초까지 계속 증가 | 최대 3초 |
+| 10초간 컨텍스트 스위치 | 모든 스레드 0회 증가 | 워커 스레드에서 증가 |
+| 작업 진행 | 약 7초 뒤 멈춤 | 600초 동안 계속 |
+| 재현 | 3회 중 3회 | 0회 |
+
+동시 실행을 끄면 두 락을 서로 엇갈려 잡는 일이 없어 순환 대기가 생기지 않는다. 대신 동시 처리 능력을 포기하는 임시 조치다.
+
+**근본 해결 제안**
+- 모든 스레드가 **같은 순서(A → B)로** 락을 잡게 한다. 순환 대기가 원천적으로 사라지는 가장 간단한 방법이다.
+- 락에 제한 시간을 두고(`lock.acquire(timeout=5)`) 실패하면 가진 락을 놓고 재시도한다.
+- 프로세스는 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. `LOG_IDLE`이 일정 시간을 넘으면 알리는 점검을 추가한다.
+
+---
+
+# 보너스. 스케줄링 알고리즘 추론
+
+**[Analysis] 로그 패턴 분석을 통한 스케줄링 알고리즘 추론: Round-Robin**
+
+## 1. 관찰 개요
+
+기준 조건에서는 시작 직후 `Scheduler`가 Thread-A, B, C를 번갈아 실행한다. 이 로그의 시각과 진행률로 실행 순서와 교체 주기를 분석했다([app.log](evidence/healthy/app.log)).
+
+## 2. 증거 자료
+
+```text
+18:17:44,477 [Thread-A] Task Started. Calculating... (20%)
+18:17:44,528 [Thread-A] Calculating... (40%)
+18:17:44,579 [Thread-A] Preempted. Progress saved at (40%)
+18:17:44,630 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
+18:17:44,681 [Thread-B] Calculating... (40%)
+18:17:44,732 [Thread-B] Preempted. Progress saved at (40%)
+18:17:44,783 [Thread-C] Task Started. Calculating... (20%)
+  ...
+18:17:44,936 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
+```
+
+| 바퀴 | A | B | C | 다음 작업이 시작되기까지 |
+|---|---|---|---|---|
+| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 153ms |
+| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 153ms |
+| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 51ms(남은 작업이 한 단계뿐) |
+
+## 3. 패턴 분석 및 결론
+
+- **FCFS가 아니다.** FCFS라면 A가 100%가 된 뒤 B가 시작해야 하는데, A는 40%에서 중단됐다.
+- **Priority로 볼 근거가 없다.** 특정 작업이 먼저 끝나거나 자주 실행되지 않고 항상 A → B → C 순서로 같은 양을 받았다.
+- **Round-Robin과 일치한다.** 작업마다 같은 할당량(2단계, 로그 간격으로 약 100ms)을 쓰면 중단(`Preempted`)되고 진행률을 저장한 뒤 대기열 뒤로 간다. 할당량보다 일찍 끝나면 바로 다음 작업으로 넘어간다.
+
+이는 앱 내부 `Scheduler`의 방식이다. 리눅스 커널의 스케줄러가 Round-Robin이라는 뜻은 아니다.
+
+## 4. 장단점과 적합한 서비스
+
+| | Round-Robin | FCFS | Priority |
+|---|---|---|---|
+| 장점 | 공평하고 첫 응답이 빠르다. 굶는 작업이 없다 | 단순하고 교체 비용이 거의 없다 | 급한 작업을 먼저 처리한다 |
+| 단점 | 교체 비용이 든다. 긴 작업의 완료가 늦어진다 | 긴 작업 하나가 뒤를 모두 막는다 | 낮은 순위가 계속 밀릴 수 있다(기아) |
+| 적합한 곳 | 웹 서버, 대화형 시스템 | 배치 처리, 순서가 중요한 작업 | 실시간 제어, 긴급 알림 |
+
+- 할당량이 너무 짧으면 교체 비용이 커지고, 너무 길면 FCFS와 같아진다.
+- 이 로그에서 A는 혼자였다면 4단계 간격(약 0.2초)이면 끝날 일을 0.9초에 끝냈다. 대신 C도 0.3초 만에 첫 작업을 시작했다. 전체 처리량보다 **응답성**을 택하는 방식이므로, 짧은 요청이 동시에 많이 들어오는 웹 서버에 맞고 처리량이 중요한 배치 서버에는 덜 맞는다.
+
+---
+
+# 핵심 질문과 답변
+
+과제의 미션 목표 4가지를 질문으로 바꾸고, 이번 실험 결과로 답했다.
+
+## 목표 1. 메모리 구조와 메모리 누수
+
+**Q1. 프로세스의 메모리는 어떻게 나뉘고, 누수는 어디서 생기는가?**
+코드(실행할 명령), 데이터(전역 변수), 힙(실행 중 만든 데이터), 스택(함수 호출과 지역 변수)으로 나뉜다.
+스택은 함수가 끝나면 자동으로 정리되지만, 힙은 해제하거나 참조를 끊어야 비워진다. 그래서 누수는 주로 힙에서 생긴다. 이 앱도 로그의 `Current Heap`이 3초마다 25MB씩 늘기만 했다.
+
+**Q2. 파이썬에는 가비지 컬렉터가 있는데 왜 누수가 생기는가?**
+가비지 컬렉터는 아무도 참조하지 않는 데이터만 치운다. 다 쓴 데이터라도 전역 리스트나 캐시에 남아 있으면 쓰는 중으로 보고 남겨 둔다.
+
+**Q3. VIRT와 RES(RSS) 중 무엇을 봐야 하는가?**
+RSS다. VIRT는 예약한 주소 공간의 크기이고, RSS는 실제 RAM을 차지한 양이다. 데드락 실험의 앱은 VIRT가 약 166MB였지만 RSS는 11MB뿐이었다.
+
+**Q4. 한 프로세스의 누수가 왜 시스템 전체의 문제인가?**
+RAM은 모든 프로세스가 나눠 쓴다. 부족해지면 커널이 파일 캐시를 비우고 스왑을 써서 전체가 느려지고, 그래도 모자라면 OOM Killer가 프로세스를 죽인다. 이때 누수와 무관한 프로세스가 희생될 수도 있다.
+
+**Q5. MemoryGuard와 커널 OOM Killer는 어떻게 구분했는가?**
+둘 다 SIGKILL(종료 코드 137)이라 종료 코드만으로는 구분할 수 없다. 앱이 `[MemoryGuard] Self-terminating` 로그를 남겼고, 당시 시스템 메모리 사용률이 1.65%에 불과해 커널이 나설 이유가 없었다는 점으로 구분했다.
+
+**Q6. `MEMORY_LIMIT`을 올리면 해결된 것인가?**
+아니다. 임시 조치다. 100에서 256으로 올렸을 때는 11초가 33초로 늘었을 뿐 결국 종료됐다. 257 이상에서 계속 산 것은 앱이 한도에서 메모리를 비우는 동작으로 바뀌었기 때문이다. 근본 해결은 쌓이는 데이터를 해제하도록 코드를 고치는 것이다.
+
+## 목표 2. CPU 과점유와 시스템 지연
+
+**Q7. 한 프로세스가 CPU를 많이 쓰면 왜 다른 프로그램이 느려지는가?**
+코어 하나는 한순간에 스레드 하나만 실행한다. 스케줄러가 시간을 나눠 주는데, CPU를 계속 원하는 프로세스가 있으면 나머지는 줄을 서서 기다리는 시간이 길어진다. 실행할 일이 코어 수보다 많아지면 지연이 눈에 띈다.
+
+**Q8. CPU 사용률 100%는 시스템 전체를 다 쓴다는 뜻인가?**
+도구마다 다르다. `top`의 프로세스별 %CPU는 코어 1개가 100%라서, 6코어에서는 600%까지 가능하다. 그래서 `monitor.sh`는 `CPU`(코어 1개 기준)와 `SYS_CPU`(전체 기준)를 나눠 기록했다.
+
+**Q9. Watchdog 종료가 오류가 아니라는 근거는 무엇인가?**
+`CPU Threshold Violated` → `WATCHDOG … (SIGTERM)` → 종료 코드 143으로 로그와 종료 코드가 일치한다. 부하가 50%를 넘은 첫 측정에서만 발동했고, 50%로 제한하면 한 번도 발동하지 않았다.
+
+**Q10. 로그는 50%인데 `top`은 왜 5%로 나왔는가?**
+`top`은 1초, `monitor.sh`는 2초 동안의 평균이다. 이 앱은 약 3.1초마다 0.1초만 CPU를 쓰므로 평균에 묻힌다. 0.1초 간격으로 재자 로그의 51.04%와 같은 51.1%가 나왔다. 관제 수치는 측정 간격과 함께 해석해야 한다.
+
+**Q11. SIGTERM과 SIGKILL의 차이는 무엇인가?**
+SIGTERM(15)은 종료 요청이라 프로세스가 받아서 파일 저장 같은 정리를 할 수 있다. SIGKILL(9)은 커널이 즉시 끝내며 막을 수 없다. 그래서 먼저 SIGTERM을 보내고, 듣지 않을 때만 SIGKILL을 쓴다.
+
+## 목표 3. 교착상태
+
+**Q12. 교착상태란 무엇이고 언제 생기는가?**
+둘 이상의 스레드가 서로가 가진 자원을 기다리며 영원히 멈춘 상태다. 상호 배제, 점유 대기, 비선점, 순환 대기가 **모두** 성립할 때 생기므로, 하나만 깨도 막을 수 있다.
+
+**Q13. 프로세스가 멈췄다는 것을 어떻게 진단했는가?**
+PID가 있음(`ps -ef`) → CPU 0%(`top -H`) → 로그가 171초째 정지 → 모든 스레드가 `futex_wait`(`ps -L`) → 10초 동안 컨텍스트 스위치 0회 증가 → 마지막 로그에서 서로의 락을 기다림, 순서로 좁혔다.
+
+**Q14. CPU 0%면 데드락인가?**
+아니다. 할 일이 없어 쉬는 정상 프로세스도 0%다. 정상 실행의 워커는 `do_select`에서 잠들었다가 시간이 되면 깨어나 전환 횟수가 늘었지만(646 → 655), 데드락에서는 전혀 늘지 않았다.
+
+**Q15. 무한 루프와는 어떻게 구분하는가?**
+무한 루프는 CPU를 계속 써서 사용률이 높고 상태가 `R`(실행 중)이다. 데드락은 CPU 0%에 상태가 `S`(대기)다.
+
+**Q16. `MULTI_THREAD_ENABLE=false`가 왜 효과가 있고, 근본 해결은 무엇인가?**
+두 스레드가 락을 엇갈려 잡는 일이 없어져 순환 대기가 깨진다. 대신 동시 처리를 포기한다. 근본 해결은 모든 스레드가 같은 순서로 락을 잡게 하는 것이다.
+
+## 목표 4. 증거 기반 리포트와 소통
+
+**Q17. 장애가 났을 때 바로 재시작하면 안 되는 이유는 무엇인가?**
+프로세스가 사라지면 스레드 상태, 메모리 사용량, 락 대기 같은 증거도 함께 사라진다. 특히 데드락은 오류 로그가 없어 멈춘 순간의 상태가 핵심 단서다. 서비스가 급하더라도 `ps -L`, `top -H`, 로그부터 저장하고 재시작한다.
+
+**Q18. 육하원칙으로 쓰면 어떻게 되는가?** (OOM의 예)
+
+| 항목 | 내용 |
+|---|---|
+| 누가 | `agent-leak-app`(PID 13176, 계정 `agent`) |
+| 언제 | 2026-12-12 18:28:38, 실행 후 약 33초 |
+| 어디서 | `agent-leak` 컨테이너(Ubuntu 22.04) |
+| 무엇을 | 프로세스가 SIGKILL로 강제 종료됨 |
+| 어떻게 | Heap이 3초마다 25MB씩 늘어 275MB에 도달하자 MemoryGuard가 종료 |
+| 왜 | 할당한 메모리를 해제하지 않는 누수(추론), 한도 256MB |
+
+**Q19. Before & After를 믿을 수 있게 하려면 무엇이 필요한가?**
+한 번에 변수 하나만 바꿔야 한다. 둘을 함께 바꾸면 무엇이 효과를 냈는지 알 수 없다. 또 우연이 아님을 보이려고 Before는 3회씩 반복했고, 누구나 다시 해 볼 수 있게 재현 명령을 적었다.
+
+**Q20. 사실과 추론은 어떻게 구분해 썼는가?**
+"275MB에서 종료 로그가 찍혔다"는 관측한 사실이고, "해제되지 않는 참조가 있다"는 추론이다. 소스 코드를 보지 않았으므로 추론은 추론이라고 밝혔다. 읽는 동료가 어디까지 확인된 내용인지 알아야 다음 조사를 이어갈 수 있다.
+
+---
+
+# 한계
+
+- 원인 분석은 로그와 시스템 도구의 관찰에 근거한 추론이다. 소스 코드로 확인하지 않았다.
+- After는 600초까지만 관찰했으므로 그 이후의 안정성은 확인하지 않았다.
+- 앱 출력을 파이프로 바로 받으면 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않았다. `run_case.sh`는 가상 터미널(`script` 명령)을 붙여 해결했다.
+- `monitor.sh`는 2초 간격이라 종료 직전 최대 2초의 변화는 놓칠 수 있다.

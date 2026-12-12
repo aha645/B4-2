@@ -1,0 +1,44 @@
+>>> Starting Agent Boot Sequence...
+[1/6] Checking User Account               [OK]
+   ... Running as service user 'agent' (uid=1000)
+[2/6] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/6] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/6] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/6] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+[6/6] Verifying Mission Environment       [OK]
+   ... MEMORY_LIMIT=512MB, CPU_MAX_OCCUPY=100%, MULTI_THREAD_ENABLE=False
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+2026-12-12 18:44:14,780 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-12 18:44:14,781 [INFO] Agent listening at port 15034
+
+==================================================
+ [ Agent Initiate ] Resource Check 
+==================================================
+ [ MEMORY ] Limit: 512MB 		[ OK ]
+ [ CPU    ] Limit: 100%  		[ WARNING: Recommend Under 50% ]
+ [ THREAD ] Concurrency: False 		[ OK ]
+--------------------------------------------------
+ >>> SYSTEM STATUS: STABLE. STARTING WORKLOAD MONITORING...
+==================================================
+
+2026-12-12 18:44:16,791 [INFO] [CpuWorker] Started. Maximum CPU Limit: 100%
+2026-12-12 18:44:16,792 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-12 18:44:19,908 [INFO] [CpuWorker] Current Load: 11.53%
+2026-12-12 18:44:23,026 [INFO] [CpuWorker] Current Load: 11.97%
+2026-12-12 18:44:26,140 [INFO] [CpuWorker] Current Load: 20.68%
+2026-12-12 18:44:29,252 [INFO] [CpuWorker] Current Load: 28.61%
+2026-12-12 18:44:32,370 [INFO] [CpuWorker] Current Load: 38.00%
+2026-12-12 18:44:35,488 [INFO] [CpuWorker] Current Load: 39.06%
+2026-12-12 18:44:38,604 [INFO] [CpuWorker] Current Load: 46.91%
+2026-12-12 18:44:41,727 [INFO] [CpuWorker] Current Load: 51.04%
+2026-12-12 18:44:41,829 [CRITICAL] [CpuWorker] CPU Threshold Violated! (51.040000000000006%).
+
+>>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
+
+Terminated

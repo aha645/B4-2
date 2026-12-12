@@ -1,0 +1,4 @@
+MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
+survived_sec=33.6
+ended_by=app
+exit_code=143

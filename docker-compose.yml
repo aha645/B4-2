@@ -1,0 +1,33 @@
+# docker-compose.yml - 이미지를 어떤 설정으로 실행할지 적은 파일
+#
+#   docker-compose up -d --build   빌드하고 백그라운드로 실행
+#   docker-compose ps              상태 확인
+#   docker-compose down            컨테이너 삭제(evidence/ 의 기록은 호스트에 남는다)
+#
+# YAML 은 들여쓰기로 포함 관계를 나타내므로 공백의 개수가 중요하다.
+
+name: b4-2                        # 프로젝트 이름. 네트워크 이름 앞에 붙는다(b4-2_default)
+
+services:
+  agent-leak:                     # 서비스 이름
+    build: .                      # 현재 폴더의 Dockerfile 로 이미지를 빌드한다
+    image: agent-leak:b4-2        # 빌드한 이미지에 붙일 이름:태그
+    platform: linux/amd64         # 제공 앱이 x86-64 용이므로 CPU 종류를 고정한다
+    container_name: agent-leak    # docker exec 에서 쓸 컨테이너 이름
+    hostname: agent-leak          # 컨테이너 안에서 보이는 서버 이름
+
+    # 작은 init 프로그램을 1번 프로세스로 실행한다. 강제 종료된 프로세스의 뒷정리를 맡아
+    # 죽은 프로세스가 목록에 남는(좀비) 것을 막는다.
+    init: true
+
+    # 장애를 일부러 일으키는 앱이므로 호스트로 번지지 않게 상한을 둔다.
+    # mem_limit 은 MEMORY_LIMIT 최대값(512MB)보다 크게 잡아야 한다. 작으면 앱의 MemoryGuard 보다
+    # 커널의 OOM Killer 가 먼저 동작해 관찰하려는 현상이 바뀐다.
+    mem_limit: 1g                 # 물리 메모리 최대 1GB
+    cpus: 2                       # CPU 최대 코어 2개 분량
+
+    # 포트(ports)는 공개하지 않는다. 앱과 점검 도구가 모두 컨테이너 안에 있어 필요가 없다.
+
+    # "호스트 폴더:컨테이너 폴더". 실험 기록이 호스트의 evidence/ 에 바로 저장된다.
+    volumes:
+      - ./evidence:/evidence

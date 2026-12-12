@@ -1,0 +1,48 @@
+$ ps -ef | grep agent-leak-app
+agent        841     833  0 18:17 ?        00:00:00 script -qefc ./agent-leak-app /dev/null
+agent        843     841  0 18:17 pts/0    00:00:00 sh -c ./agent-leak-app
+agent        845     843  0 18:17 pts/0    00:00:00 ./agent-leak-app
+agent        846     845  1 18:17 pts/0    00:00:11 ./agent-leak-app
+
+$ ss -ltn
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 2      1            0.0.0.0:15034      0.0.0.0:*          
+LISTEN 0      4096      127.0.0.11:46569      0.0.0.0:*          
+
+$ 앱 로그의 마지막 기록 시각과 현재 시각
+2026-12-12 18:27:42.008067814 +0900 /var/log/agent-app/agent_app.log
+2026-12-12 18:27:42 (now)
+
+$ ps -L (1차)
+2026-12-12 18:27:42
+    PID     TID STAT %CPU     TIME WCHAN                COMMAND
+    846     846 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+    846     914 SNl+  0.9 00:00:05 do_select            agent-leak-app
+    846     915 SNl+  0.8 00:00:05 do_select            agent-leak-app
+TID 846 voluntary_ctxt_switches: 34  nonvoluntary_ctxt_switches: 55  
+TID 914 voluntary_ctxt_switches: 224  nonvoluntary_ctxt_switches: 144  
+TID 915 voluntary_ctxt_switches: 646  nonvoluntary_ctxt_switches: 90  
+VmRSS:	   63324 kB
+
+$ ps -L (2차, 10초 뒤)
+2026-12-12 18:27:52
+    PID     TID STAT %CPU     TIME WCHAN                COMMAND
+    846     846 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+    846     914 SNl+  1.0 00:00:06 do_select            agent-leak-app
+    846     915 SNl+  0.8 00:00:05 do_select            agent-leak-app
+TID 846 voluntary_ctxt_switches: 34  nonvoluntary_ctxt_switches: 55  
+TID 914 voluntary_ctxt_switches: 227  nonvoluntary_ctxt_switches: 145  
+TID 915 voluntary_ctxt_switches: 655  nonvoluntary_ctxt_switches: 90  
+VmRSS:	  140144 kB
+
+$ top -H
+top - 18:27:53 up  2:49,  0 users,  load average: 0.17, 0.16, 0.17
+Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.5 us,  0.5 sy,  2.7 ni, 96.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  16064.1 total,  15078.2 free,    768.8 used,    217.0 buff/cache
+MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15018.3 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    846 agent     30  10  302260 140144   3384 S   0.0   0.9   0:00.06 agent-l+
+    914 agent     30  10  302260 140144   3384 S   0.0   0.9   0:06.06 agent-l+
+    915 agent     30  10  302260 140144   3384 S   0.0   0.9   0:05.34 agent-l+

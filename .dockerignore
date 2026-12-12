@@ -1,0 +1,5 @@
+# 이미지에 필요한 것은 app/ 과 bin/ 뿐이다. 나머지는 빌드에서 제외한다.
+evidence/
+tools/
+*.md
+.git/
