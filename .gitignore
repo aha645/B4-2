@@ -3,3 +3,6 @@
 
 # 1부를 따라 할 때 만들어지는 개인 실행 기록
 evidence/my_*/
+
+# 빈 폴더로 시작한 실행 기록(EVIDENCE_DIR=./runs/...)
+runs/

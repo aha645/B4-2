@@ -32,6 +32,8 @@ services:
 
     # 포트(ports)는 공개하지 않는다. 앱과 점검 도구가 모두 컨테이너 안에 있어 필요가 없다.
 
-    # "호스트 폴더:컨테이너 폴더". 실험 기록이 호스트의 evidence/ 에 바로 저장된다.
+    # "호스트 폴더:컨테이너 폴더"(bind mount). 실험 기록이 호스트 폴더에 바로 저장된다.
+    # 기본은 저장소의 evidence/(리포트 증거가 들어 있음). 빈 폴더에서 시작하려면
+    #   mkdir -p runs/새폴더 && EVIDENCE_DIR=./runs/새폴더 docker-compose up -d --build
     volumes:
-      - ./evidence:/evidence
+      - ${EVIDENCE_DIR:-./evidence}:/evidence

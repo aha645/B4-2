@@ -107,6 +107,21 @@ docker ps
 > `docker: command not found`가 나오면 아래를 실행하고 다시 한다(OrbStack의 명령 폴더를 현재 터미널에 등록).
 > `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`
 
+**깨끗한 상태로 시작하려면(선택)**
+
+컨테이너의 `/evidence`는 저장소의 `evidence/` 폴더를 그대로 연결한 것(bind mount)이라, 처음부터 리포트 증거(`manual_*`, `alert_*`, 그래프 SVG 등)가 보인다. 1부의 명령은 새 폴더 `my_*`에만 쓰므로 그대로 따라 해도 섞이지 않는다. 기존 기록이 아예 보이지 않는 빈 폴더에서 시작하고 싶으면 연결할 폴더를 바꾼다.
+
+```bash
+# 빈 폴더를 먼저 만든다. 없는 폴더를 Docker가 만들면 root 소유가 되어 agent 계정이 쓰지 못한다
+mkdir -p runs/clean
+# EVIDENCE_DIR 로 연결할 호스트 폴더를 고른다(지정하지 않으면 ./evidence)
+docker-compose down
+EVIDENCE_DIR=./runs/clean docker-compose up -d --build
+docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성공
+```
+
+결과는 호스트의 `runs/clean/`에 바로 생기므로 복사할 필요가 없다. `runs/`는 `.gitignore`에 있어 커밋되지 않는다. 원래대로 돌아가려면 `EVIDENCE_DIR` 없이 `docker-compose down && docker-compose up -d`를 실행한다.
+
 ## 1단계. 터미널 3개 열기
 
 터미널 창을 3개 열고, **세 창 모두에서** 아래를 실행해 컨테이너에 들어간다. 이 창들을 5단계까지 계속 쓴다.
@@ -1059,7 +1074,8 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── app/                  과제 제공 앱 agent-leak-app-x86
 ├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록하고, 이상 시 경보(ALERT)와 스냅샷 저장
-└── evidence/             실험별 기록과 그래프
+├── evidence/             실험별 기록과 그래프(리포트 증거)
+└── runs/                 EVIDENCE_DIR 로 빈 폴더에서 시작할 때의 기록(git 제외, 직접 만든 경우만 있음)
 ```
 
 `monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
