@@ -56,7 +56,7 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](#41-관제-개선-제안) | 읽기 | 장애별 탐지 방법, 알림 조건(RSS 80%, 부하 45%, `LOG_IDLE` 10초 + `ctxt` 변화 없음), 샘플링 간격 표 |
+| 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](#41-관제-개선-제안), [`bin/monitor.sh`](bin/monitor.sh) | `grep -h -E "ALERT\|SNAPSHOT" evidence/alert_*/monitor.log` | OOM은 `MEM_GROWTH`·`MEM_HIGH`, CPU는 `CPU_HIGH`, Deadlock은 `HANG`과 `SNAPSHOT saved`, 세 장애 모두 끝에 `EXIT`. 정상 조건에는 `HANG`이 없다 |
 | 17 | 심각도 선정과 예방 기준 | [4.2](#42-심각도-기준과-예방책) | 읽기 | 심각도 기준, 세 장애의 등급(Deadlock S1, OOM S1, CPU S2), 예방책이 각각 다른 표 |
 | 18 | 동시 장애의 우선순위와 절차 | [4.3](#43-동시-장애의-우선순위와-대응-순서) | `grep -h note evidence/combined*/result.txt` | 나쁜 조건을 함께 줘도 장애가 하나만 드러난다. 4.3에 5단계 대응 순서 표 |
 | 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본 해결 제안", 3부 Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도 |
@@ -136,9 +136,10 @@ docker exec -it agent-leak bash
 # 기록을 저장할 폴더를 만든다. /evidence 는 Mac 의 evidence/ 폴더와 연결되어 있다
 mkdir -p /evidence/my_oom
 
-# 앱이 뜨기를 기다렸다가 2초마다 상태를 기록한다
-#   /dev/stdout 화면으로 출력   | tee 파일  화면에 보이면서 파일에도 저장
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_oom/monitor.log
+# 앱이 뜨기를 기다렸다가 2초마다 상태를 기록하고, 위험 신호가 보이면 ALERT 줄을 남긴다
+#   /dev/stdout 화면으로 출력   2 측정 간격(초)   /evidence/my_oom 경보 때 스냅샷을 저장할 폴더
+#   | tee 파일  화면에 보이면서 파일에도 저장
+./bin/monitor.sh /dev/stdout 2 /evidence/my_oom | tee /evidence/my_oom/monitor.log
 ```
 
 ✅ **확인:** `[INFO] waiting for agent-leak-app ...`이 나온다.
@@ -164,6 +165,7 @@ time script -qefc ./agent-leak-app /evidence/my_oom/app.log; echo "exit_code=$?"
 ✅ **확인**
 - [앱] `SELF-TERMINATED (Memory Limit Exceeded)`, `real 0m32초 안팎`, `exit_code=137`
 - [관제] `RSS`가 40MB대에서 270MB 안팎까지 늘다가 `NOT RUNNING`이 나오고 관제도 끝난다
+- [관제] 종료 전에 `ALERT:MEM_GROWTH`(누수 의심)와 `ALERT:MEM_HIGH`(한도의 80%), 종료 뒤 `ALERT:EXIT`가 나온다
 
 ## 3단계. CPU 과점유 테스트
 
@@ -174,7 +176,7 @@ time script -qefc ./agent-leak-app /evidence/my_oom/app.log; echo "exit_code=$?"
 ```bash
 # 저장 폴더를 만들고 관제를 시작한다
 mkdir -p /evidence/my_cpu
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_cpu/monitor.log
+./bin/monitor.sh /dev/stdout 2 /evidence/my_cpu | tee /evidence/my_cpu/monitor.log
 ```
 
 **② [확인]** CPU를 0.1초 간격으로 기록할 준비를 한다.
@@ -202,7 +204,7 @@ time script -qefc ./agent-leak-app /evidence/my_cpu/app.log; echo "exit_code=$?"
 
 **④ 27~37초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다. 지금까지 6회 실행에서 27.3~36.7초).
 
-✅ **확인:** [앱] `Current Load`가 50%를 넘은 직후 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`
+✅ **확인:** [앱] `Current Load`가 50%를 넘은 직후 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`. [관제] 그 직전에 `ALERT:CPU_HIGH`, 종료 뒤 `ALERT:EXIT`
 
 **⑤ [확인]** `Ctrl+C`를 눌러 `top`을 멈춘 뒤, CPU를 쓴 순간만 골라 본다.
 
@@ -222,7 +224,7 @@ awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' /evidence/my_cpu
 ```bash
 # 저장 폴더를 만들고 관제를 시작한다
 mkdir -p /evidence/my_deadlock
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_deadlock/monitor.log
+./bin/monitor.sh /dev/stdout 2 /evidence/my_deadlock | tee /evidence/my_deadlock/monitor.log
 ```
 
 **② [앱]** 앱을 실행한다.
@@ -239,6 +241,7 @@ time script -qefc ./agent-leak-app /evidence/my_deadlock/app.log; echo "exit_cod
 ✅ **확인**
 - [앱] `Status: BLOCKED`가 **두 줄** 나온 뒤 아무것도 나오지 않는다
 - [관제] `CPU:0.0%`가 이어지고 `LOG_IDLE`만 계속 커진다
+- [관제] 멈추고 약 12초 뒤 `ALERT:HANG`과 `SNAPSHOT saved /evidence/my_deadlock/hang_snapshot.txt`가 나온다. 아래 ④를 하지 않아도 멈춘 상태가 자동으로 저장된다
 
 **④ [확인]** 멈춘 상태를 저장한다. 10초 정도 걸린다.
 
@@ -295,7 +298,7 @@ pkill -TERM -x agent-leak-app
 ```bash
 # 저장 폴더를 만들고 관제를 시작한다
 mkdir -p /evidence/my_healthy
-./bin/monitor.sh /dev/stdout 2 | tee /evidence/my_healthy/monitor.log
+./bin/monitor.sh /dev/stdout 2 /evidence/my_healthy | tee /evidence/my_healthy/monitor.log
 ```
 
 **② [앱]** 앱을 실행한다.
@@ -309,7 +312,7 @@ time script -qefc ./agent-leak-app /evidence/my_healthy/app.log; echo "exit_code
 
 **③ 2분 30초쯤 지켜본다.** 앞의 세 테스트가 끝나거나 멈춘 시간을 훨씬 넘겨도 계속 실행된다.
 
-✅ **확인:** [앱] 약 66초마다 `MEMORY RECOVERED (Cache Cleared)`가 나오고, 부하는 50%에 닿으면 `Starting cooldown`과 함께 내려간다
+✅ **확인:** [앱] 약 66초마다 `MEMORY RECOVERED (Cache Cleared)`가 나오고, 부하는 50%에 닿으면 `Starting cooldown`과 함께 내려간다. [관제] `ALERT:HANG`은 나오지 않는다. 앱이 한도 가까이 갔다가 스스로 내려오므로 `MEM_HIGH`, `CPU_HIGH`는 켜졌다가 `RESOLVED`로 풀리기를 반복한다
 
 **④ [확인]** 관찰을 마치고 앱을 종료시킨다.
 
@@ -920,6 +923,34 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 - 경보는 관제 기록에 `ALERT:`로 시작하는 줄로 남기고, 운영 환경에서는 메신저나 메일로 보낸다. 같은 경보는 한 번만 보내고 해소될 때 다시 알린다(알림 피로 방지).
 - 기준값(80%, 45%, 10초)은 이번 실험의 수치에서 정한 출발점이다. 운영 데이터로 오탐과 미탐을 보며 조정해야 한다.
 
+**구현과 검증**
+
+위 개선안 중 "3회 연속 상승" 주의를 뺀 나머지를 [`monitor.sh`](bin/monitor.sh)에 넣었다. 기준값은 환경변수 `MEM_WARN_PCT`, `CPU_WARN`, `HANG_SEC`로 바꿀 수 있다.
+
+| 경보 | 판정 방법 |
+|---|---|
+| `MEM_HIGH` | RSS ≥ 앱의 `MEMORY_LIMIT` × 80%. 한도는 앱의 환경변수(`/proc/PID/environ`)에서 읽으므로 관제 터미널에서 따로 정하지 않아도 된다 |
+| `MEM_GROWTH` | 최근 5회 측정 동안 RSS가 한 번도 줄지 않았고 초당 1MB 넘게 늘었다 |
+| `CPU_HIGH` | `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간) 또는 앱 로그의 `Current Load` ≥ 45% |
+| `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분을 `hang_snapshot.txt`에 저장 |
+| `EXIT` | 프로세스가 사라지면 앱 로그의 마지막 줄을 경보에 붙이고, 마지막 20줄을 `exit_last_log.txt`에 저장 |
+
+2026-12-22에 네 조건을 동시에 각각의 컨테이너에서 실행해 확인했다([alert_oom](evidence/alert_oom), [alert_cpu](evidence/alert_cpu), [alert_deadlock](evidence/alert_deadlock), [alert_healthy](evidence/alert_healthy)). 각 1회다.
+
+| 조건 | 경보(시각) | 장애 시각 | 의미 |
+|---|---|---|---|
+| OOM (256 / 50 / false) | `MEM_GROWTH` 11:22:26, `MEM_HIGH` 11:22:41 (RSS 213.9MB) | MemoryGuard 종료 11:22:48.6 | 종료 **22초 전**에 누수 의심, **7.6초 전**에 한도 경고 |
+| CPU (512 / 100 / false) | `CPU_HIGH` 11:22:41 (`LOAD` 47.54%) | Watchdog 종료 11:22:43.8 | 종료 **2.8초 전**에 경고 |
+| Deadlock (512 / 50 / true) | `HANG` 11:22:38, 스냅샷 자동 저장 | `BLOCKED` 11:22:26.3 | 멈추고 **11.7초 뒤** 경보. 스냅샷에 3개 스레드 모두 `futex_wait_queue` |
+| 정상 (512 / 50 / false) | `HANG` 없음. `MEM_HIGH`·`CPU_HIGH`·`MEM_GROWTH`가 켜졌다 `RESOLVED`로 풀리기를 반복 | 장애 없음(약 2분 관찰 후 직접 종료) | 오탐 없이 Deadlock을 구분했다 |
+
+**검증에서 드러난 한계**
+- CPU는 부하가 3.1초마다 몇 %씩 오르기 때문에, 45%를 넘은 다음 측정에서 바로 50%를 넘으면 경고 시간이 한 단계(약 3초)뿐이다. 더 일찍 알리려면 기준을 낮추거나 "3회 연속 상승" 주의를 추가해야 한다.
+- 정상 조건에서도 메모리 정리 순간에 프로세스 전체의 `CPU_MAX`가 66.7%까지 올라 `CPU_HIGH`가 2초 동안 켜졌다. Watchdog은 CpuWorker의 부하만 보므로 실제 위험은 아니었다. `LOAD`가 있을 때는 `LOAD`만으로 판정하는 편이 오탐이 적다.
+- 0.1초 측정 때문에 관제 자체가 초당 약 40번 명령을 실행한다. 이 값은 `SYS_CPU`에 포함된다.
+- 종료 코드는 앱을 실행한 셸만 알 수 있다. `ALERT:EXIT`에는 앱 로그의 마지막 줄만 붙이고, 종료 코드는 앱 터미널의 `exit_code=`로 확인한다.
+- 스택(`py-spy`)은 root 권한이 필요해 자동 저장에 넣지 못했다. `hang_snapshot.txt` 끝에 받는 명령을 적어 둔다.
+
 ## 4.2 심각도 기준과 예방책
 
 ### 심각도 기준
@@ -994,7 +1025,7 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 
 **자동화 보완안**
 - `collect.sh <시나리오> <횟수>` 하나로 관제 시작 → 앱 실행 → 종료 코드·생존 시간을 `result.txt`에 기록 → 다음 회차를 반복한다.
-- 4.1의 Deadlock 조건을 만족하면 `ps -L`, `top -H`, `py-spy dump`를 자동 저장한 뒤 종료시킨다. 사람이 타이밍을 맞출 필요가 없다.
+- `monitor.sh`의 `HANG` 경보는 이미 `ps -L`, `ctxt`, `top -H`를 자동 저장한다([4.1](#41-관제-개선-제안)). 수집 스크립트는 여기에 root 권한의 `py-spy dump`와 종료까지 이어서 하게 한다. 사람이 타이밍을 맞출 필요가 없다.
 - 끝나면 회차별 생존 시간과 종료 코드를 표로 출력해, 2부의 비교표를 손으로 옮기지 않게 한다.
 
 **문서화 개선**
@@ -1037,12 +1068,16 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 ## 관제 기록 읽는 법
 
 ```text
-[2026-12-12 18:28:24] PROCESS:agent-leak-app PID:13176 CPU:0.5% SYS_CPU:3.0% MEM:1.03% RSS:165.4MB THR:1 STATE:S LOG_IDLE:1s DISK:1%
+[2026-12-22 11:22:41] PROCESS:agent-leak-app PID:29 CPU:1.0% SYS_CPU:4.3% MEM:0.33% RSS:213.9MB THR:1 STATE:S LOG_IDLE:2s DISK:1% CPU_MAX:15.2% LOAD:-%
+[2026-12-22 11:22:41] ALERT:MEM_HIGH PID:29 RSS:213.9MB >= 80% of MEMORY_LIMIT 256MB
 ```
 
 - `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
 - `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 메모리 16GB로 나눈 비율이다.
 - `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
+- `CPU_MAX`는 간격 안을 0.1초씩 나눠 잰 CPU 중 최댓값이고, `LOAD`는 앱 로그의 마지막 `Current Load`다(없으면 `-`).
+- `ALERT:이름`은 경보가 켜진 순간, `RESOLVED:이름`은 풀린 순간에 한 번씩 나온다. 종류는 [4.1](#41-관제-개선-제안)에 있다.
+- 2026-12-12의 기록(`healthy`, `oom_*`, `cpu_*`, `deadlock_*`, `manual_*`)은 경보 기능을 넣기 전의 `monitor.sh`로 남겨 `CPU_MAX`, `LOAD`, `ALERT` 줄이 없다.
 
 ## evidence/의 기록
 
@@ -1052,6 +1087,7 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 | `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
 | `deadlock_stack` | Deadlock 재현 후 `py-spy`로 받은 스레드 스택(2026-12-22) |
 | `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](#43-동시-장애의-우선순위와-대응-순서)) |
+| `alert_*` | 경보 기능을 넣은 `monitor.sh`로 네 조건을 실행한 기록. `hang_snapshot.txt`, `exit_last_log.txt`는 경보가 자동으로 저장한 파일(2026-12-22) |
 
 반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
 그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
@@ -1088,6 +1124,7 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 - 원인 분석은 로그와 시스템 도구의 관찰에 근거한 추론이다. 소스 코드로 확인하지 않았다.
 - After는 600초까지만 관찰했으므로 그 이후의 안정성은 확인하지 않았다.
 - 앱 출력을 파이프로 바로 받으면 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않았다. 가상 터미널을 붙여 주는 `script` 명령으로 실행해 해결했다.
-- `monitor.sh`는 2초 간격이라 종료 직전 최대 2초의 변화는 놓칠 수 있다. 개선안은 [4.1](#41-관제-개선-제안)에 있다.
+- `monitor.sh`는 2초마다 한 줄을 남기므로 종료 직전 최대 2초의 변화는 기록에 없을 수 있다. CPU 급상승은 0.1초 단위의 `CPU_MAX`로 보완했다([4.1](#41-관제-개선-제안)).
+- 경보 기능은 조건마다 1회씩만 검증했다.
 - Deadlock 스택은 본 실험이 아니라 2026-12-22의 재현에서 받았다. 동시 장애 실험은 조건마다 1회만 했다.
 - `top -d 0.1`의 CPU 값은 측정 구간에 따라 나뉘어 찍히므로 실행할 때마다 최댓값이 다를 수 있다.

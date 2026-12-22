@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # ↑ 셔뱅(shebang): 이 파일을 bash 로 실행하라는 뜻.
 #
-# monitor.sh - 대상 프로세스가 끝날 때까지 자원 사용량을 주기적으로 기록한다.
-#   사용법: monitor.sh [로그파일] [간격(초)]
-#   예)     monitor.sh /evidence/test/monitor.log 2
+# monitor.sh - 대상 프로세스가 끝날 때까지 자원 사용량을 주기적으로 기록하고, 위험 신호가 보이면 경보를 남긴다.
+#   사용법: monitor.sh [로그파일] [간격(초)] [스냅샷폴더]
+#   예)     monitor.sh /evidence/test/monitor.log 2 /evidence/test
 #   앱보다 먼저 실행해도 된다. 앱이 뜰 때까지 최대 WAIT 초(기본 120) 기다린다.
+#   스냅샷폴더를 생략하면 로그파일과 같은 폴더(로그파일이 /dev/stdout 이면 앱 로그 폴더)에 저장한다.
 #
 # 한 줄의 기록 항목
 #   PID       프로세스 번호
@@ -18,6 +19,16 @@
 #   STATE     상태. R 실행 중, S 잠들어 대기 중
 #   LOG_IDLE  앱 로그에 마지막으로 기록된 뒤 지난 시간(초). 무응답 판단에 쓴다.
 #   DISK      루트 파티션 사용률
+#   CPU_MAX   간격 안을 0.1초씩 나눠 잰 CPU(%) 중 최댓값. 평균(CPU)에 묻히는 짧은 급상승을 잡는다.
+#   LOAD      앱 로그의 마지막 'Current Load' 값(%). CpuWorker 가 없으면 '-'
+#
+# 경보 줄 (조건을 처음 만족할 때 한 번 ALERT, 조건이 풀리면 한 번 RESOLVED)
+#   ALERT:MEM_HIGH    RSS 가 앱의 MEMORY_LIMIT 의 MEM_WARN_PCT%(기본 80) 이상
+#   ALERT:MEM_GROWTH  최근 5회 측정 동안 RSS 가 줄지 않고 초당 1MB 넘게 늘었다(누수 의심)
+#   ALERT:CPU_HIGH    CPU_MAX 또는 LOAD 가 CPU_WARN%(기본 45, Watchdog 기준 50% 의 90%) 이상
+#   ALERT:HANG        LOG_IDLE 이 HANG_SEC 초(기본 10) 이상이고, 같은 시간 동안 모든 스레드의 문맥 전환(ctxt)이 0회
+#                     → 스냅샷폴더/hang_snapshot.txt 에 ps -L, ctxt, top -H, 앱 로그 끝부분을 자동 저장
+#   ALERT:EXIT        프로세스가 사라졌다 → 스냅샷폴더/exit_last_log.txt 에 앱 로그 마지막 20줄을 저장
 #
 # 자주 나오는 문법
 #   $(명령)        명령의 출력 결과를 값으로 사용
@@ -25,6 +36,7 @@
 #   A || B         A 가 실패하면 B 실행
 #   2>/dev/null    오류 메시지를 버림
 #   < <(명령)      명령의 출력을 파일처럼 입력으로 넘김
+#   (( 식 ))       정수 계산과 비교. 참이면 성공
 
 # -u          : 정의하지 않은 변수를 쓰면 오류로 중단(오타 방지)
 # -o pipefail : 파이프(A | B)에서 하나라도 실패하면 전체를 실패로 처리
@@ -36,9 +48,19 @@ APP_NAME="${APP_NAME:-agent-leak-app}"                       # 관찰할 프로�
 APP_LOG="${AGENT_LOG_DIR:-/var/log/agent-app}/agent_app.log" # 앱이 쓰는 로그 파일
 OUT="${1:-/var/log/agent-app/monitor.log}"                   # 첫째 인자: 기록할 파일
 INTERVAL="${2:-2}"                                           # 둘째 인자: 측정 간격(초)
+# 셋째 인자: 스냅샷 폴더. 없으면 기록 파일의 폴더, 기록 파일이 /dev/... 이면 앱 로그 폴더
+if [[ -n ${3:-} ]]; then SNAP_DIR=$3
+elif [[ $OUT == /dev/* ]]; then SNAP_DIR=$(dirname "$APP_LOG")
+else SNAP_DIR=$(dirname "$OUT"); fi
 TICK=$(getconf CLK_TCK)    # 1초가 몇 틱인지(보통 100). 커널은 CPU 시간을 틱으로 센다
 
-WAIT="${WAIT:-120}"                                          # 앱이 뜨기를 기다릴 최대 시간(초)
+WAIT="${WAIT:-120}"                # 앱이 뜨기를 기다릴 최대 시간(초)
+MEM_WARN_PCT="${MEM_WARN_PCT:-80}" # MEM_HIGH 기준(MEMORY_LIMIT 대비 %)
+CPU_WARN="${CPU_WARN:-45}"         # CPU_HIGH 기준(%)
+HANG_SEC="${HANG_SEC:-10}"         # HANG 기준(초). 정상 실행의 LOG_IDLE 은 최대 3초였다
+
+# 간격을 나노초로 바꿔 둔다. 0.1초 측정을 이 시간만큼 반복한 뒤 한 줄을 기록한다.
+INTERVAL_NS=$(awk -v i="$INTERVAL" 'BEGIN { printf "%d", i * 1000000000 }')
 
 # 앱이 뜰 때까지 기다린다. 앱이 30초 만에 끝나기도 해서, 관제를 먼저 켜 두어야 처음부터 기록된다.
 # 앱은 부모(압축 해제용)가 먼저 뜨고 잠시 뒤 자식(실제 작업)이 생긴다. 하나만 있을 때 고르면
@@ -53,7 +75,11 @@ until [ "$(pgrep -c -x -- "$APP_NAME")" -ge 2 ]; do
 done
 # -n: 가장 나중에 시작된 것 하나, 즉 자식을 고른다.
 pid=$(pgrep -n -x -- "$APP_NAME") || { echo "[ERROR] $APP_NAME is not running" >&2; exit 1; }
-echo "[INFO] monitoring PID $pid" >&2
+echo "[INFO] monitoring PID $pid (snapshots: $SNAP_DIR)" >&2
+
+# 앱이 실행될 때 받은 MEMORY_LIMIT 을 앱의 환경변수(/proc/PID/environ)에서 읽는다.
+# 관제 터미널에서 export 하지 않아도 앱과 같은 값을 쓴다. 항목은 \0 으로 구분되어 있어 줄바꿈으로 바꾼다.
+mem_limit=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1 == "MEMORY_LIMIT" { print $2 + 0 }')
 
 # 현재 시점의 누적값 네 개를 출력한다: 프로세스CPU틱 시스템전체틱 시스템유휴틱 부팅후경과(초)
 sample() {
@@ -68,8 +94,64 @@ sample() {
     echo "$p $s $u"
 }
 
+# 모든 스레드가 CPU 에서 실행된 시간의 합(나노초). /proc/PID/task/*/schedstat 의 첫째 값이다.
+# 틱(0.01초) 단위인 stat 과 달리 나노초 단위라 0.1초 구간도 정확히 잴 수 있다.
+run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'; }
+
+# 모든 스레드의 문맥 전환 횟수 합(자발적 + 비자발적). 늘지 않으면 어떤 스레드도 실행되지 않은 것이다.
+ctxt_sum() { cat /proc/"$pid"/task/*/status 2>/dev/null | awk '/ctxt_switches/ { s += $2 } END { print s + 0 }'; }
+
+now() { date '+%F %T'; }
+
+# 경보 상태. 같은 경보를 매 줄 반복하지 않고, 시작과 해소 때만 한 번씩 남긴다.
+#   alert 이름 조건(1/0) 설명   새로 경보가 켜졌을 때만 성공(0)을 돌려준다
+declare -A active=()
+alert() {
+    local name=$1 on=$2 msg=$3
+    if (( on )) && [[ -z ${active[$name]:-} ]]; then
+        active[$name]=1
+        echo "[$(now)] ALERT:$name PID:$pid $msg" >> "$OUT"
+        return 0
+    elif (( ! on )) && [[ -n ${active[$name]:-} ]]; then
+        unset "active[$name]"
+        echo "[$(now)] RESOLVED:$name PID:$pid" >> "$OUT"
+    fi
+    return 1
+}
+
+# HANG 경보 때 멈춘 상태를 저장한다. 프로세스가 살아 있을 때만 얻을 수 있는 증거다.
+# 스택(py-spy)은 root 권한이 필요해 여기서는 받지 않고, 받는 명령을 안내한다.
+hang_snapshot() {
+    local f="$SNAP_DIR/hang_snapshot.txt"
+    {
+        echo "### $(now) HANG snapshot PID=$pid"
+        echo "### ps -L";  ps -L -o pid,tid,stat,time,wchan:20,comm -p "$pid"
+        echo "### ctxt";   grep ctxt /proc/"$pid"/task/*/status
+        echo "### top -H"; top -H -b -n 1 -p "$pid"
+        echo "### app log (last 5)"; tail -n 5 "$APP_LOG"
+        echo "### stack: Mac 에서 실행 → docker exec -u root agent-leak bash -c 'py-spy dump --pid $pid --native'"
+    } > "$f" 2>&1
+    echo "[$(now)] SNAPSHOT saved $f" >> "$OUT"
+}
+
+mkdir -p "$SNAP_DIR" 2>/dev/null
 prev=$(sample) || exit 1               # 첫 측정값. 다음 측정과의 차이를 구하는 기준이 된다
-while sleep "$INTERVAL"; do            # 간격만큼 쉬고 반복한다
+last_ctxt=$(ctxt_sum); ctxt_since=$SECONDS   # 문맥 전환 수와, 그 값이 마지막으로 바뀐 시각
+rss_hist=(); t_hist=()                       # MEM_GROWTH 판정용 최근 5회의 RSS(kB)와 시각(초)
+
+while :; do
+    # ── 0.1초씩 나눠 재며 간격(INTERVAL)을 채운다. 구간마다 CPU(%)를 구해 가장 큰 값을 남긴다.
+    #    CPU(%) = 늘어난 실행 시간(ns) / 지난 시간(ns) * 100. 정수 계산이라 10배(0.1% 단위)로 다룬다.
+    t_start=$(date +%s%N); t0=$t_start; n0=$(run_ns); cmax=0; alive=1
+    while :; do
+        sleep 0.1
+        [[ -e /proc/$pid ]] || { alive=0; break; }
+        t1=$(date +%s%N); n1=$(run_ns)
+        (( t1 > t0 && n1 >= n0 )) && { c=$(( (n1 - n0) * 1000 / (t1 - t0) )); (( c > cmax )) && cmax=$c; }
+        t0=$t1; n0=$n1
+        (( t1 - t_start >= INTERVAL_NS )) && break
+    done
+    (( alive )) || break
     cur=$(sample) || break             # 프로세스가 끝났으면 반복을 멈춘다
 
     # 이전 값(1~4번째)과 현재 값(5~8번째)을 한 줄로 이어 awk 에서 차이를 계산한다.
@@ -90,9 +172,46 @@ while sleep "$INTERVAL"; do            # 간격만큼 쉬고 반복한다
     # 로그 파일이 아직 없으면 현재 시각을 대신 써서 0 이 된다.
     idle=$(( $(date +%s) - $(stat -c %Y "$APP_LOG" 2>/dev/null || date +%s) ))
     disk=$(df -P / | awk 'NR == 2 { print $5 }')     # 둘째 줄의 사용률 칸
+    # 앱 로그에서 마지막 'Current Load: 12.34%' 의 숫자. 없으면 '-'
+    load=$(grep -o 'Current Load: [0-9.]*' "$APP_LOG" 2>/dev/null | tail -n 1 | awk '{ printf "%.2f", $3 }')
+    load=${load:--}
+    cmax_txt="$(( cmax / 10 )).$(( cmax % 10 ))"
 
     # ${mem% *} 는 공백 앞(비율), ${mem#* } 는 공백 뒤(MB). >> 는 파일 끝에 이어 쓰기.
-    echo "[$(date '+%F %T')] PROCESS:$APP_NAME PID:$pid CPU:${cpu}% SYS_CPU:${sys}% MEM:${mem% *}% RSS:${mem#* }MB THR:$thr STATE:$state LOG_IDLE:${idle}s DISK:$disk" >> "$OUT"
+    echo "[$(now)] PROCESS:$APP_NAME PID:$pid CPU:${cpu}% SYS_CPU:${sys}% MEM:${mem% *}% RSS:${mem#* }MB THR:$thr STATE:$state LOG_IDLE:${idle}s DISK:$disk CPU_MAX:${cmax_txt}% LOAD:${load}%" >> "$OUT"
+
+    # ── 경보 판정 ─────────────────────────────────────────────
+    # MEM_HIGH: RSS(kB) * 100 >= MEMORY_LIMIT(MB) * 1024 * 기준%. MEMORY_LIMIT 을 못 읽으면 판정하지 않는다.
+    if [[ -n $mem_limit ]]; then
+        alert MEM_HIGH $(( rss * 100 >= mem_limit * 1024 * MEM_WARN_PCT )) \
+            "RSS:${mem#* }MB >= ${MEM_WARN_PCT}% of MEMORY_LIMIT ${mem_limit}MB"
+    fi
+
+    # MEM_GROWTH: 최근 5회의 RSS 가 한 번도 줄지 않았고, 처음과 끝의 차이가 초당 1MB(1024kB) 넘게 늘었다.
+    rss_hist+=("$rss"); t_hist+=("$SECONDS")
+    (( ${#rss_hist[@]} > 5 )) && { rss_hist=("${rss_hist[@]:1}"); t_hist=("${t_hist[@]:1}"); }
+    grow=0
+    if (( ${#rss_hist[@]} == 5 )); then
+        grow=1
+        for i in 1 2 3 4; do (( rss_hist[i] >= rss_hist[i-1] )) || grow=0; done
+        span=$(( t_hist[4] - t_hist[0] ))
+        (( span > 0 && (rss_hist[4] - rss_hist[0]) > 1024 * span )) || grow=0
+    fi
+    alert MEM_GROWTH $grow "RSS rising for 5 samples ($(( rss_hist[0] / 1024 ))MB -> $(( rss_hist[${#rss_hist[@]}-1] / 1024 ))MB)"
+
+    # CPU_HIGH: 0.1초 최댓값 또는 앱이 보고한 부하가 기준 이상. 소수 비교는 awk 로 한다.
+    hot=$(awk -v m="$cmax_txt" -v l="$load" -v w="$CPU_WARN" 'BEGIN { print (m >= w || (l != "-" && l >= w)) ? 1 : 0 }')
+    alert CPU_HIGH "$hot" "CPU_MAX:${cmax_txt}% LOAD:${load}% >= ${CPU_WARN}%"
+
+    # HANG: 문맥 전환 수가 바뀌면 그 시각을 기억한다. 로그도 멈추고 전환도 HANG_SEC 초 동안 없으면 경보.
+    c=$(ctxt_sum)
+    [[ $c != "$last_ctxt" ]] && { last_ctxt=$c; ctxt_since=$SECONDS; }
+    hang=$(( idle >= HANG_SEC && SECONDS - ctxt_since >= HANG_SEC ))
+    alert HANG $hang "LOG_IDLE:${idle}s, no context switch for $(( SECONDS - ctxt_since ))s" && hang_snapshot
 done
-# 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각을 남긴다.
-echo "[$(date '+%F %T')] PROCESS:$APP_NAME PID:$pid NOT RUNNING" >> "$OUT"
+
+# 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각과 앱 로그의 마지막 줄을 남긴다.
+# 종료 코드는 앱을 실행한 셸만 알 수 있으므로, 앱 터미널의 exit_code= 를 함께 본다.
+echo "[$(now)] PROCESS:$APP_NAME PID:$pid NOT RUNNING" >> "$OUT"
+tail -n 20 "$APP_LOG" > "$SNAP_DIR/exit_last_log.txt" 2>/dev/null
+echo "[$(now)] ALERT:EXIT PID:$pid last log: $(tail -n 1 "$APP_LOG" 2>/dev/null | cut -c 25-)" >> "$OUT"
