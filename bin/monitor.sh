@@ -25,7 +25,9 @@
 # 경보 줄 (조건을 처음 만족할 때 한 번 ALERT, 조건이 풀리면 한 번 RESOLVED)
 #   ALERT:MEM_HIGH    RSS 가 앱의 MEMORY_LIMIT 의 MEM_WARN_PCT%(기본 80) 이상
 #   ALERT:MEM_GROWTH  최근 5회 측정 동안 RSS 가 줄지 않고 초당 1MB 넘게 늘었다(누수 의심)
-#   ALERT:CPU_HIGH    CPU_MAX 또는 LOAD 가 CPU_WARN%(기본 45, Watchdog 기준 50% 의 90%) 이상
+#   ALERT:CPU_HIGH    LOAD 가 CPU_WARN%(기본 45, Watchdog 기준 50% 의 90%) 이상. LOAD 가 없으면 CPU_MAX 로 판정
+#                     (Watchdog 은 CpuWorker 의 부하만 본다. 메모리 정리 같은 다른 작업의 순간 CPU 로 경보하지 않는다)
+#                     관제 시작 후 WARMUP_SEC 초(기본 5) 동안은 판정하지 않는다(앱 시작 직후의 순간 CPU 제외)
 #   ALERT:HANG        LOG_IDLE 이 HANG_SEC 초(기본 10) 이상이고, 같은 시간 동안 모든 스레드의 문맥 전환(ctxt)이 0회
 #                     → 스냅샷폴더/hang_snapshot.txt 에 ps -L, ctxt, top -H, 앱 로그 끝부분을 자동 저장
 #   ALERT:EXIT        프로세스가 사라졌다 → 스냅샷폴더/exit_last_log.txt 에 앱 로그 마지막 20줄을 저장
@@ -58,6 +60,7 @@ WAIT="${WAIT:-120}"                # 앱이 뜨기를 기다릴 최대 시간(�
 MEM_WARN_PCT="${MEM_WARN_PCT:-80}" # MEM_HIGH 기준(MEMORY_LIMIT 대비 %)
 CPU_WARN="${CPU_WARN:-45}"         # CPU_HIGH 기준(%)
 HANG_SEC="${HANG_SEC:-10}"         # HANG 기준(초). 정상 실행의 LOG_IDLE 은 최대 3초였다
+WARMUP_SEC="${WARMUP_SEC:-5}"      # CPU_HIGH 를 판정하지 않는 시작 직후 시간(초). 앱이 뜨는 순간 CPU_MAX 가 51%까지 올랐다
 
 # 간격을 나노초로 바꿔 둔다. 0.1초 측정을 이 시간만큼 반복한 뒤 한 줄을 기록한다.
 INTERVAL_NS=$(awk -v i="$INTERVAL" 'BEGIN { printf "%d", i * 1000000000 }')
@@ -199,8 +202,11 @@ while :; do
     fi
     alert MEM_GROWTH $grow "RSS rising for 5 samples ($(( rss_hist[0] / 1024 ))MB -> $(( rss_hist[${#rss_hist[@]}-1] / 1024 ))MB)"
 
-    # CPU_HIGH: 0.1초 최댓값 또는 앱이 보고한 부하가 기준 이상. 소수 비교는 awk 로 한다.
-    hot=$(awk -v m="$cmax_txt" -v l="$load" -v w="$CPU_WARN" 'BEGIN { print (m >= w || (l != "-" && l >= w)) ? 1 : 0 }')
+    # CPU_HIGH: 앱이 보고한 부하(LOAD)가 있으면 그것으로, 없으면 0.1초 최댓값(CPU_MAX)으로 판정한다.
+    #   Watchdog 이 보는 값은 CpuWorker 의 부하라서, LOAD 가 있을 때 프로세스 전체 CPU 로 판정하면
+    #   메모리 정리 순간의 급상승(정상 조건에서 66.7%)에도 경보가 켜진다. 소수 비교는 awk 로 한다.
+    hot=$(awk -v m="$cmax_txt" -v l="$load" -v w="$CPU_WARN" 'BEGIN { v = (l != "-") ? l : m; print (v >= w) ? 1 : 0 }')
+    (( SECONDS < WARMUP_SEC )) && hot=0   # 시작 직후는 판정하지 않는다
     alert CPU_HIGH "$hot" "CPU_MAX:${cmax_txt}% LOAD:${load}% >= ${CPU_WARN}%"
 
     # HANG: 문맥 전환 수가 바뀌면 그 시각을 기억한다. 로그도 멈추고 전환도 HANG_SEC 초 동안 없으면 경보.

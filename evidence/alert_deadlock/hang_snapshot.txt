@@ -1,31 +1,31 @@
-### 2026-12-22 11:22:38 HANG snapshot PID=29
+### 2026-12-22 11:31:36 HANG snapshot PID=29
 ### ps -L
     PID     TID STAT     TIME WCHAN                COMMAND
      29      29 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
      29     459 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
      29     460 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
 ### ctxt
-/proc/29/task/29/status:voluntary_ctxt_switches:	14
-/proc/29/task/29/status:nonvoluntary_ctxt_switches:	3
-/proc/29/task/459/status:voluntary_ctxt_switches:	11
+/proc/29/task/29/status:voluntary_ctxt_switches:	11
+/proc/29/task/29/status:nonvoluntary_ctxt_switches:	1
+/proc/29/task/459/status:voluntary_ctxt_switches:	14
 /proc/29/task/459/status:nonvoluntary_ctxt_switches:	0
-/proc/29/task/460/status:voluntary_ctxt_switches:	18
-/proc/29/task/460/status:nonvoluntary_ctxt_switches:	0
+/proc/29/task/460/status:voluntary_ctxt_switches:	13
+/proc/29/task/460/status:nonvoluntary_ctxt_switches:	1
 ### top -H
-top - 11:22:38 up  1:04,  0 users,  load average: 1.09, 0.80, 0.61
+top - 11:31:36 up  1:13,  0 users,  load average: 1.03, 0.99, 0.80
 Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  1.4 us,  1.0 sy,  0.0 ni, 97.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  64169.4 total,  55839.0 free,   6809.4 used,   1520.9 buff/cache
-MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  56616.8 avail Mem 
+%Cpu(s):  2.1 us,  1.2 sy,  0.0 ni, 96.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  64169.4 total,  55754.7 free,   6891.9 used,   1522.8 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  56533.7 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-     29 agent     30  10  170596  14268   5868 S   0.0   0.0   0:00.07 agent-l+
-    459 agent     30  10  170596  14268   5868 S   0.0   0.0   0:00.00 agent-l+
-    460 agent     30  10  170596  14268   5868 S   0.0   0.0   0:00.00 agent-l+
+     29 agent     30  10  170596  14312   5912 S   0.0   0.0   0:00.07 agent-l+
+    459 agent     30  10  170596  14312   5912 S   0.0   0.0   0:00.00 agent-l+
+    460 agent     30  10  170596  14312   5912 S   0.0   0.0   0:00.00 agent-l+
 ### app log (last 5)
-2026-12-22 11:22:24,285 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
-2026-12-22 11:22:26,291 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
-2026-12-22 11:22:26,292 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
-2026-12-22 11:22:26,296 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
-2026-12-22 11:22:26,296 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+2026-12-22 11:31:22,596 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
+2026-12-22 11:31:24,606 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+2026-12-22 11:31:24,606 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-22 11:31:24,607 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+2026-12-22 11:31:24,607 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 ### stack: Mac 에서 실행 → docker exec -u root agent-leak bash -c 'py-spy dump --pid 29 --native'

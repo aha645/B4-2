@@ -931,22 +931,23 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 |---|---|
 | `MEM_HIGH` | RSS ≥ 앱의 `MEMORY_LIMIT` × 80%. 한도는 앱의 환경변수(`/proc/PID/environ`)에서 읽으므로 관제 터미널에서 따로 정하지 않아도 된다 |
 | `MEM_GROWTH` | 최근 5회 측정 동안 RSS가 한 번도 줄지 않았고 초당 1MB 넘게 늘었다 |
-| `CPU_HIGH` | `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간) 또는 앱 로그의 `Current Load` ≥ 45% |
+| `CPU_HIGH` | 앱 로그의 `Current Load`(`LOAD`) ≥ 45%. `LOAD`가 없을 때만 `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간)로 판정한다. 관제 시작 후 5초(`WARMUP_SEC`)는 판정하지 않는다 |
 | `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분을 `hang_snapshot.txt`에 저장 |
 | `EXIT` | 프로세스가 사라지면 앱 로그의 마지막 줄을 경보에 붙이고, 마지막 20줄을 `exit_last_log.txt`에 저장 |
 
-2026-12-22에 네 조건을 동시에 각각의 컨테이너에서 실행해 확인했다([alert_oom](evidence/alert_oom), [alert_cpu](evidence/alert_cpu), [alert_deadlock](evidence/alert_deadlock), [alert_healthy](evidence/alert_healthy)). 각 1회다.
+2026-12-22에 네 조건을 동시에 각각의 컨테이너에서 실행해 확인했다(아래는 CPU 오탐을 줄인 뒤의 최종 실행)([alert_oom](evidence/alert_oom), [alert_cpu](evidence/alert_cpu), [alert_deadlock](evidence/alert_deadlock), [alert_healthy](evidence/alert_healthy)). 각 1회다.
 
 | 조건 | 경보(시각) | 장애 시각 | 의미 |
 |---|---|---|---|
-| OOM (256 / 50 / false) | `MEM_GROWTH` 11:22:26, `MEM_HIGH` 11:22:41 (RSS 213.9MB) | MemoryGuard 종료 11:22:48.6 | 종료 **22초 전**에 누수 의심, **7.6초 전**에 한도 경고 |
-| CPU (512 / 100 / false) | `CPU_HIGH` 11:22:41 (`LOAD` 47.54%) | Watchdog 종료 11:22:43.8 | 종료 **2.8초 전**에 경고 |
-| Deadlock (512 / 50 / true) | `HANG` 11:22:38, 스냅샷 자동 저장 | `BLOCKED` 11:22:26.3 | 멈추고 **11.7초 뒤** 경보. 스냅샷에 3개 스레드 모두 `futex_wait_queue` |
-| 정상 (512 / 50 / false) | `HANG` 없음. `MEM_HIGH`·`CPU_HIGH`·`MEM_GROWTH`가 켜졌다 `RESOLVED`로 풀리기를 반복 | 장애 없음(약 2분 관찰 후 직접 종료) | 오탐 없이 Deadlock을 구분했다 |
+| OOM (256 / 50 / false) | `MEM_GROWTH` 11:31:25, `MEM_HIGH` 11:31:40 (RSS 213.9MB) | MemoryGuard 종료 11:31:47.4 | 종료 **22초 전**에 누수 의심, **7.4초 전**에 한도 경고 |
+| CPU (512 / 100 / false) | `CPU_HIGH` 11:31:41 (`LOAD` 45.51%) | Watchdog 종료 11:31:47.4 | 종료 **6.4초 전**에 경고 |
+| Deadlock (512 / 50 / true) | `HANG` 11:31:36, 스냅샷 자동 저장 | `BLOCKED` 11:31:24.6 | 멈추고 **11.4초 뒤** 경보. 스냅샷에 3개 스레드 모두 `futex_wait_queue` |
+| 정상 (512 / 50 / false) | `HANG` 없음. `CPU_HIGH`는 `LOAD`가 45%를 넘은 두 번(쿨다운 직전)만 켜졌다 풀렸다. `MEM_HIGH`·`MEM_GROWTH`는 정리 주기마다 켜졌다 풀렸다 | 장애 없음(약 2분 관찰 후 직접 종료) | Deadlock 오탐 없음. 메모리 정리 순간(11:32:18)에는 `CPU_HIGH`가 켜지지 않았다 |
 
 **검증에서 드러난 한계**
-- CPU는 부하가 3.1초마다 몇 %씩 오르기 때문에, 45%를 넘은 다음 측정에서 바로 50%를 넘으면 경고 시간이 한 단계(약 3초)뿐이다. 더 일찍 알리려면 기준을 낮추거나 "3회 연속 상승" 주의를 추가해야 한다.
-- 정상 조건에서도 메모리 정리 순간에 프로세스 전체의 `CPU_MAX`가 66.7%까지 올라 `CPU_HIGH`가 2초 동안 켜졌다. Watchdog은 CpuWorker의 부하만 보므로 실제 위험은 아니었다. `LOAD`가 있을 때는 `LOAD`만으로 판정하는 편이 오탐이 적다.
+- CPU는 부하가 3.1초마다 몇 %씩 오르므로, 45%를 넘은 다음 측정에서 바로 50%를 넘으면 경고 시간이 한 단계(약 3초)뿐일 수 있다. 더 일찍 알리려면 기준을 낮추거나 "3회 연속 상승" 주의를 추가해야 한다.
+- 처음에는 `CPU_MAX`와 `LOAD` 중 하나라도 45%를 넘으면 경보했다. 그러자 정상 조건의 메모리 정리 순간(프로세스 전체 `CPU_MAX` 66.7%)과 앱 시작 직후(51.3%)에도 경보가 켜졌다. Watchdog은 CpuWorker의 부하만 보므로 둘 다 실제 위험이 아니었다. 그래서 `LOAD`를 우선하고 시작 후 5초는 판정하지 않게 바꿨다.
+- 반대로 CpuWorker가 없는 상태에서 다른 작업이 CPU를 오래 쓰면, `LOAD`가 남아 있는 한 `CPU_HIGH`로는 잡지 못한다. 그런 경우는 평균값 `CPU`를 함께 본다.
 - 0.1초 측정 때문에 관제 자체가 초당 약 40번 명령을 실행한다. 이 값은 `SYS_CPU`에 포함된다.
 - 종료 코드는 앱을 실행한 셸만 알 수 있다. `ALERT:EXIT`에는 앱 로그의 마지막 줄만 붙이고, 종료 코드는 앱 터미널의 `exit_code=`로 확인한다.
 - 스택(`py-spy`)은 root 권한이 필요해 자동 저장에 넣지 못했다. `hang_snapshot.txt` 끝에 받는 명령을 적어 둔다.
@@ -1068,8 +1069,8 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 ## 관제 기록 읽는 법
 
 ```text
-[2026-12-22 11:22:41] PROCESS:agent-leak-app PID:29 CPU:1.0% SYS_CPU:4.3% MEM:0.33% RSS:213.9MB THR:1 STATE:S LOG_IDLE:2s DISK:1% CPU_MAX:15.2% LOAD:-%
-[2026-12-22 11:22:41] ALERT:MEM_HIGH PID:29 RSS:213.9MB >= 80% of MEMORY_LIMIT 256MB
+[2026-12-22 11:31:40] PROCESS:agent-leak-app PID:29 CPU:0.9% SYS_CPU:4.2% MEM:0.33% RSS:213.9MB THR:1 STATE:S LOG_IDLE:2s DISK:1% CPU_MAX:17.9% LOAD:-%
+[2026-12-22 11:31:40] ALERT:MEM_HIGH PID:29 RSS:213.9MB >= 80% of MEMORY_LIMIT 256MB
 ```
 
 - `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
