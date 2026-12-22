@@ -1,13 +1,14 @@
 # B4-2 시스템 장애 분석 리포트
 
 제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OOM, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
-수치와 로그는 모두 2026-12-12에 컨테이너에서 직접 얻은 것이며, 원본은 [evidence/](evidence/)에 있다.
+수치와 로그는 2026-12-12에 컨테이너에서 직접 얻은 것이며(Deadlock 스택 추적과 동시 장애 실험만 2026-12-22), 원본은 [evidence/](evidence/)에 있다.
 
 | 읽는 목적 | 위치 |
 |---|---|
 | 직접 실행해 보기 | [1부. 순서대로 따라 하기](#1부-순서대로-따라-하기) |
 | 장애 원인과 조치 | [2부. 분석 리포트](#2부-분석-리포트): [OOM](#리포트-1-oom) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock) · [보너스](#보너스-스케줄링-알고리즘-추론) |
 | 질문에 대비하기 | [3부. 핵심 질문과 답변](#3부-핵심-질문과-답변) (25문항) |
+| 관제 개선, 심각도, 동시 장애, 회고 | [4부. 운영 개선과 회고](#4부-운영-개선과-회고) |
 | 환경, 기록 파일, 명령어 | [부록](#부록) |
 
 ---
@@ -211,7 +212,19 @@ PID=$(pgrep -n -x agent-leak-app)
 
 ✅ **확인:** 프로세스가 있고, 스레드 3개가 모두 `futex_wait`이며, `ctxt` 값이 10초 전과 같다.
 
-**⑤ [확인]** 앱은 스스로 끝나지 않으므로 종료시킨다.
+**⑤ [Mac]** 스레드별 스택을 저장한다. Mac에서 **새 터미널 창**을 열고 `B4-2` 폴더에서 실행한다.
+
+```bash
+# py-spy 로 멈춘 파이썬 스레드가 지금 어느 함수, 몇 번째 줄에 있는지 읽는다
+#   -u root   다른 프로세스의 스택을 읽으려면 root 와 SYS_PTRACE 권한이 필요하다(docker-compose.yml 의 cap_add)
+#   --native  C 함수(락을 기다리는 PyThread_acquire_lock_timed)까지 표시
+# 결과는 Mac 의 evidence/my_deadlock/stack.txt 에 저장된다
+docker exec -u root agent-leak bash -c 'py-spy dump --pid $(pgrep -n -x agent-leak-app) --native' | tee evidence/my_deadlock/stack.txt
+```
+
+✅ **확인:** `Worker-Thread-1`과 `Worker-Thread-2`가 모두 `PyThread_acquire_lock_timed`(락 획득 대기)에 있고, `MainThread`는 `join`(워커가 끝나기를 기다림)에 있다.
+
+**⑥ [확인]** 앱은 스스로 끝나지 않으므로 종료시킨다.
 
 ```bash
 # 종료 요청(SIGTERM)을 보낸다. 이름이 정확히 같은(-x) 프로세스에만 보낸다
@@ -300,11 +313,11 @@ docker-compose down
 
 기준 조건에서 **변수 하나만** 바꿔 비교했다. 기준은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
-| 장애 | 바꾼 변수 | Before | After(기준 조건) | GitHub Issue |
-|---|---|---|---|---|
-| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(3회 모두, 종료 코드 137) | 600초 동안 생존 | [#1](https://github.com/aha645/B4-2/issues/1) |
-| [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 34~37초에 Watchdog 종료(3회 모두, 종료 코드 143) | 600초 동안 생존 | [#2](https://github.com/aha645/B4-2/issues/2) |
-| [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초 만에 멈춤(3회 모두), 프로세스는 남음 | 600초 동안 로그 계속 기록 | [#3](https://github.com/aha645/B4-2/issues/3) |
+| 장애 | 바꾼 변수 | Before 생존 시간 | After 생존 시간(기준 조건) | 대표 실행 PID | GitHub Issue |
+|---|---|---|---|---|---|
+| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 32.7 / 32.5 / 32.7초, 강제 종료(137) | 600초 이상 | 13176 | [#1](https://github.com/aha645/B4-2/issues/1) |
+| [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 33.6 / 36.6 / 36.7초, Watchdog 종료(143) | 600초 이상 | 17768 | [#2](https://github.com/aha645/B4-2/issues/2) |
+| [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초에 멈춤(3회 모두), 프로세스는 남음 | 600초 이상 로그 계속 기록 | 20596 | [#3](https://github.com/aha645/B4-2/issues/3) |
 
 After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 직접 종료시켰다.
 
@@ -327,15 +340,15 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 **재현 방법:** [2단계](#2단계-oom-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
-**관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – 메모리만 늘고 CPU는 0~2%에 머문다.
+**관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – PID 13176의 메모리만 늘고 CPU는 0~2%에 머문다.
 
 ```text
-[18:28:08] CPU:0.0% MEM:0.26% RSS:42.6MB   STATE:S
-[18:28:16] CPU:0.0% MEM:0.56% RSS:90.4MB   STATE:S
-[18:28:24] CPU:0.5% MEM:1.03% RSS:165.4MB  STATE:S
-[18:28:32] CPU:0.5% MEM:1.43% RSS:229.7MB  STATE:R
-[18:28:38] CPU:0.0% MEM:1.65% RSS:265.5MB  STATE:S
-[18:28:40] NOT RUNNING
+[18:28:08] PID:13176 CPU:0.0% MEM:0.26% RSS:42.6MB   STATE:S
+[18:28:16] PID:13176 CPU:0.0% MEM:0.56% RSS:90.4MB   STATE:S
+[18:28:24] PID:13176 CPU:0.5% MEM:1.03% RSS:165.4MB  STATE:S
+[18:28:32] PID:13176 CPU:0.5% MEM:1.43% RSS:229.7MB  STATE:R
+[18:28:38] PID:13176 CPU:0.0% MEM:1.65% RSS:265.5MB  STATE:S
+[18:28:40] PID:13176 NOT RUNNING
 ```
 
 **종료 직전과 직후의 앱 로그** ([app.log](evidence/oom_256_run1/app.log))
@@ -349,7 +362,13 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 Killed
 ```
 
-종료 코드는 **137**(128 + 9)로, SIGKILL로 종료됐다는 뜻이다.
+종료 코드는 **137**(128 + 9)로, SIGKILL로 종료됐다는 뜻이다. 앱 로그의 `Self-terminating process 13176`과 관제의 `PID:13176 NOT RUNNING`이 같은 프로세스를 가리킨다.
+
+| 시각 | PID 13176의 상태 | 출처 |
+|---|---|---|
+| 18:28:08 | RSS 42.6MB, 관제 시작 | monitor.log |
+| 18:28:38.668 | Heap 275MB ≥ 256MB, MemoryGuard 종료 선언 | app.log |
+| 18:28:40 | `NOT RUNNING`, 종료 코드 137 | monitor.log, result.txt |
 
 ## 3. Root Cause Analysis (원인 분석)
 
@@ -415,7 +434,16 @@ RSS는 2초 간격 측정이라 종료 직전의 마지막 증가분이 빠질 �
 
 **재현 방법:** [3단계](#3단계-cpu-과점유-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`이다.
 
-**종료 로그** ([app.log](evidence/cpu_100_run1/app.log))
+**대상 프로세스** – 관제가 처음부터 끝까지 같은 **PID 17768**을 기록했다([monitor.log](evidence/cpu_100_run1/monitor.log)). 종료는 Watchdog 로그 1초 뒤 관제에서 확인된다.
+
+```text
+[2026-12-12 18:32:03] PROCESS:agent-leak-app PID:17768 CPU:0.5% SYS_CPU:2.0% MEM:0.11% RSS:17.9MB THR:1 STATE:S
+[2026-12-12 18:32:31] PROCESS:agent-leak-app PID:17768 CPU:2.5% SYS_CPU:4.0% MEM:0.11% RSS:17.9MB THR:1 STATE:S
+[2026-12-12 18:32:33] PROCESS:agent-leak-app PID:17768 CPU:0.0% SYS_CPU:2.1% MEM:0.11% RSS:17.9MB THR:1 STATE:S
+[2026-12-12 18:32:35] PROCESS:agent-leak-app PID:17768 NOT RUNNING
+```
+
+**종료 로그** ([app.log](evidence/cpu_100_run1/app.log)) – 위 PID 17768이 남긴 마지막 줄들이다.
 
 ```text
 18:32:28,115 [INFO] [CpuWorker] Current Load: 45.06%
@@ -427,6 +455,12 @@ Terminated
 ```
 
 종료 코드는 **143**(128 + 15)으로, SIGTERM으로 종료됐다는 뜻이다.
+
+| 시각 | PID 17768의 상태 | 출처 |
+|---|---|---|
+| 18:32:34.340 | Current Load 53.11%, 임계치 50% 초과 | app.log |
+| 18:32:34.441 | `CPU Threshold Violated` → `WATCHDOG … (SIGTERM)` | app.log |
+| 18:32:35 | `PID:17768 NOT RUNNING`, 종료 코드 143 | monitor.log, result.txt |
 
 **일반적인 관제로는 급상승이 거의 보이지 않았다.** 로그는 50%를 말하는데 `monitor.sh`(2초 평균)는 최대 2.5%, `top`(1초 평균)은 최대 5.0%였다([top.log](evidence/cpu_100_run1/top.log)).
 
@@ -555,6 +589,29 @@ agent      20596   20594  0 18:34 pts/0    00:00:00 ./agent-leak-app
 18:34:30,444 [Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 ```
 
+**⑥ 스레드 스택 추적** ([stack.txt](evidence/deadlock_stack/stack.txt), `py-spy dump --native`)
+
+①~⑤의 본 실험 뒤에 같은 조건으로 다시 재현해 스택을 받았다(2026-12-22, 그래서 PID가 17로 다르다). 앱 로그는 같은 4줄에서 멈췄다.
+
+```text
+Thread 17 (idle): "MainThread"
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    trigger_deadlock (os_pbl.py:725)
+Thread 18 (idle): "Worker-Thread-1"
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_1_logic (os_pbl.py:693)
+Thread 19 (idle): "Worker-Thread-2"
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_2_logic (os_pbl.py:712)
+```
+
+- 두 워커가 모두 **락을 얻는 함수(`PyThread_acquire_lock_timed`) 안에서** 멈춰 있다. 로그의 `WAITING for … (Status: BLOCKED)`가 실제로 락 획득 대기라는 직접 증거다.
+- 메인 스레드는 `join`, 즉 워커가 끝나기를 기다린다. 워커가 끝나지 않으므로 메인도 영원히 기다린다.
+- 8초 간격의 두 번째 덤프에서도 세 스레드의 위치가 같았고, 모두 `ps -L`의 `futex_wait_queue`에 있었다.
+- 스택은 실행 중인 프로세스의 메모리를 읽은 것이다. 바이너리를 수정하거나 디컴파일하지 않았다. 커널 스택(`/proc/PID/task/*/stack`)은 컨테이너 안의 root로도 권한이 없어 읽지 못했다.
+
 > 180초 동안 RSS는 17.9MB에서 10.8MB로 줄었다. 앱이 동작한 것이 아니다. `top`의 SHR(파일에서 읽어 온 공유 메모리)이 줄어든 만큼 RES도 줄었으므로, 쓰지 않는 페이지를 커널이 회수한 것으로 보인다.
 
 ## 3. Root Cause Analysis (원인 분석)
@@ -570,6 +627,8 @@ Shared_Memory_A ◀──기다림── Worker-Thread-2
 ```
 
 Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thread-2가 끝나야 B가 풀리고, B가 풀려야 Thread-1이 끝난다. 누구도 먼저 끝날 수 없다.
+
+스택 추적으로 보면 Thread-1은 `os_pbl.py:693`, Thread-2는 `os_pbl.py:712`에서 각각 상대가 가진 락을 얻으려다 멈췄다. 위 그림의 두 "기다림" 화살표가 이 두 줄이다.
 
 **교착상태 4대 조건이 모두 성립한다**
 
@@ -717,6 +776,7 @@ SIGTERM(15)은 종료 요청이라 프로세스가 받아서 파일 저장 같�
 3. `ps -L`에서 모든 스레드가 `futex_wait`, 즉 락을 기다리며 잠들어 있다.
 4. `grep ctxt`를 10초 간격으로 두 번 실행해도 값이 같다. 그동안 한 번도 실행되지 않았다.
 5. 앱 로그의 마지막 두 줄에서 두 스레드가 서로의 락을 기다린다(`WAITING … BLOCKED`).
+6. `py-spy dump`에서 두 워커가 모두 `PyThread_acquire_lock_timed`(락 획득 대기)에 멈춰 있다.
 
 **Q15. CPU 0%면 데드락인가?**
 아니다. 할 일이 없어 쉬는 정상 프로세스도 0%다. 정상 실행의 워커는 `do_select`에서 잠들었다가 시간이 되면 깨어나 전환 횟수가 늘었지만(646 → 655), 데드락에서는 전혀 늘지 않았다.
@@ -771,6 +831,114 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 
 ---
 
+# 4부. 운영 개선과 회고
+
+2부의 실험에서 드러난 관제의 빈틈, 장애의 심각도, 여러 장애가 겹칠 때의 순서, 그리고 이번 작업에서 다르게 했어야 할 점을 정리했다.
+
+## 4.1 관제 개선 제안
+
+**지금 관제의 한계(실측)**
+- CPU: 앱은 약 3.1초마다 0.1초만 CPU를 쓴다. 2초 평균인 `monitor.sh`는 최대 2.5%만 보여 50% 급상승을 놓쳤다([리포트 2](#리포트-2-cpu-과점유)).
+- OOM: RSS 증가는 보였지만 경보가 없어 종료 2초 전(265.5MB)에도 사람이 화면을 보고 있어야 알 수 있었다.
+- Deadlock: `CPU:0.0%`와 `LOG_IDLE` 증가만 보인다. 정상적으로 쉬는 상태와 기록만으로는 구분되지 않아 사람이 `ps -L`, `ctxt`, 스택을 따로 확인했다.
+- 공통: 종료되면 `NOT RUNNING`만 남고 종료 코드와 마지막 로그는 다른 터미널에서 찾아야 했다.
+
+**개선안**
+
+| 대상 | 탐지 향상 | 알림 조건 | 샘플링 |
+|---|---|---|---|
+| OOM | RSS의 증가율(MB/초)과 한도 대비 비율을 함께 계산 | **경고:** RSS ≥ 한도의 80%(256MB 한도면 205MB). **누수 의심:** 5회 연속 증가하고 증가율 > 1MB/초 | 2초 유지. 증가율이 약 8MB/초라 205MB 도달부터 종료까지 6~9초의 대응 시간이 남는다 |
+| CPU | 내부에서 0.1초마다 재고, 2초마다 **평균과 최댓값**을 함께 출력. 앱 로그의 `Current Load`도 파싱 | **경고:** 구간 최댓값 또는 `Current Load` ≥ 45%(Watchdog 기준 50%의 90%). **주의:** 3회 연속 상승 | 0.1초(출력은 2초). `/proc/PID/stat` 한 줄을 읽는 비용이라 부담이 작다 |
+| Deadlock | `LOG_IDLE`, 모든 스레드의 `ctxt` 변화, `wchan`을 함께 판정 | **경보:** `LOG_IDLE` ≥ 10초(정상 최대 3초의 3배 이상) **그리고** 10초간 모든 스레드의 `ctxt` 증가 0. 경보와 동시에 `ps -L`, `top -H`, `py-spy dump`를 자동 저장 | 2초 유지. 조건을 만족할 때만 추가 수집 |
+| 종료 | 사라지는 순간 앱 로그의 마지막 20줄과 종료 코드를 같은 파일에 저장 | `NOT RUNNING` 즉시 알림 | - |
+
+- 경보는 관제 기록에 `ALERT:`로 시작하는 줄로 남기고, 운영 환경에서는 메신저나 메일로 보낸다. 같은 경보는 한 번만 보내고 해소될 때 다시 알린다(알림 피로 방지).
+- 기준값(80%, 45%, 10초)은 이번 실험의 수치에서 정한 출발점이다. 운영 데이터로 오탐과 미탐을 보며 조정해야 한다.
+
+## 4.2 심각도 기준과 예방책
+
+### 심각도 기준
+
+| 기준 | 질문 |
+|---|---|
+| 서비스 영향 | 기능이 멈추는가, 얼마나 오래 멈추는가 |
+| 탐지 | 프로세스 생존 점검(PID 존재)만으로 잡히는가 |
+| 복구 | 재시작하면 회복되는가, 사람이 개입해야 하는가 |
+| 데이터 | 종료될 때 정리(저장)할 기회가 있는가 |
+
+- **S1 치명:** 서비스가 멈추고, 자동 탐지가 안 되거나 데이터 손실이 있다.
+- **S2 높음:** 서비스가 멈추지만 바로 탐지되고 정리할 기회가 있다.
+- **S3 보통:** 성능만 떨어진다.
+
+### 세 장애에 적용
+
+| 장애 | 서비스 영향 | 탐지 | 복구 | 데이터 | 등급 |
+|---|---|---|---|---|---|
+| **Deadlock** | 약 7초 뒤 무기한 무응답(181초까지 관찰) | **안 됨.** PID가 남아 생존 점검을 통과한다 | 사람이 종료시켜야 한다 | 처리 중이던 작업이 끝나지 않는다 | **S1 (가장 치명)** |
+| **OOM** | 약 33초마다 중단 | 즉시(`NOT RUNNING`) | 재시작해도 같은 시간에 재발(3회 중 3회) | SIGKILL이라 정리할 기회가 없다 | **S1** |
+| **CPU 과점유** | 약 35초마다 중단 | 즉시 | 재시작해도 재발 | SIGTERM이라 정리할 기회가 있다 | **S2** |
+
+Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체를 모른다"** 는 점이다. OOM과 CPU는 프로세스가 사라져 누구나 알아차리지만, Deadlock은 감시 도구에 정상처럼 보인 채 서비스가 무기한 멈춘다.
+
+### 예방책
+
+| 장애 | 배포 전(설정 검사) | 코드 | 운영(관제) |
+|---|---|---|---|
+| OOM | `MEMORY_LIMIT` < 256이면 부팅을 거부 | 최대 크기가 정해진 캐시(LRU), 주기적 해제 | RSS 80% 경고, 증가율 감시 |
+| CPU | `CPU_MAX_OCCUPY` > 50이면 부팅을 거부 | 무거운 계산을 나누고 사이에 쉬기, 작업량 제한 | 0.1초 최댓값, `Current Load` 45% 경고 |
+| Deadlock | `MULTI_THREAD_ENABLE=true` 배포 전 락 순서 검토를 필수로 | 모든 스레드가 같은 순서(A → B)로 락 획득, 획득에 제한 시간 | `LOG_IDLE` + `ctxt` 경보, 경보 시 스택 자동 저장 |
+
+## 4.3 동시 장애의 우선순위와 대응 순서
+
+**실험: 나쁜 조건을 함께 주면 무엇이 일어나는가** (각 1회, [combined](evidence/combined), [combined_cpu_dl](evidence/combined_cpu_dl))
+
+| 조건(MEM / CPU / THREAD) | 실제로 일어난 일 | 생존 시간 | 종료 코드 |
+|---|---|---:|---:|
+| 256 / 100 / true | MemoryWorker만 실행. CpuWorker, Worker-Thread 로그 0줄 | 32.4초 | 137 |
+| 512 / 100 / true | CpuWorker만 실행. Worker-Thread 로그 0줄 | 39.5초 | 143 |
+| 512 / 50 / true | Deadlock([리포트 3](#리포트-3-deadlock)) | 약 7초에 멈춤 | - |
+
+이 앱은 한 번에 장애 하나만 드러낸다. **OOM이 CPU를, CPU가 Deadlock을 가린다.** 따라서 하나를 고치면 다음 장애가 나타날 수 있고, 하나를 고칠 때마다 다시 재현해 봐야 한다.
+
+**대응 순서**
+
+| 순서 | 할 일 | 근거 |
+|---|---|---|
+| 1 | **증거 보존.** 살아 있는 Deadlock 프로세스의 `ps -L`, `ctxt`, `py-spy dump`를 먼저 저장하고, 앱 로그를 복사한다 | 스택은 프로세스가 살아 있을 때만 얻을 수 있다. 앱 로그는 다음 실행의 `rm -f`로 지워진다. 저장에 10초면 충분하다 |
+| 2 | **확산 차단.** 메모리를 먼저 본다 | 메모리는 모든 프로세스가 함께 쓰는 자원이다. 이 앱은 MemoryGuard가 막지만, 그렇지 않으면 커널 OOM Killer가 무관한 프로세스를 죽일 수 있다. CPU는 `nice=10`이라 다른 프로세스에 양보한다 |
+| 3 | **서비스 복구.** 세 설정을 모두 기준값(512 / 50 / false)으로 바꿔 재시작한다 | 복구는 한 번에 한다. 이 조건에서 600초 이상 생존을 확인했다 |
+| 4 | **원인 확인.** 변수를 하나씩 되돌려 재현한다(OOM → CPU → Deadlock) | 원인 확인은 하나씩 한다. 앱이 이 순서로 장애를 가리므로 앞의 것부터 확인해야 뒤의 것이 보인다 |
+| 5 | **근본 수정.** 심각도 순으로 고친다: Deadlock(S1) → OOM(S1) → CPU(S2) | [4.2](#42-심각도-기준과-예방책)의 기준. 임시 조치(설정값)는 이미 3에서 적용했으므로 고치는 순서는 피해의 크기를 따른다 |
+
+## 4.4 회고
+
+**잘된 점**
+- 기준 조건에서 변수 하나만 바꾸고, Before를 3회씩 반복해 결과가 우연이 아님을 보였다.
+- 원본 기록을 모두 `evidence/`에 남겨 본문의 수치를 누구나 다시 확인할 수 있다.
+- 관찰한 사실과 추론을 나눠 적었다.
+
+**다르게 할 점** (이번에 실제로 겪은 것)
+
+| 겪은 문제 | 결과 | 다음에는 |
+|---|---|---|
+| 앱 출력을 파이프로 저장했다 | 강제 종료 시 버퍼가 사라져 `SELF-TERMINATED`, `WATCHDOG` 문구가 빠졌다 | 첫 실험에서 "종료 문구가 기록되는지"부터 확인한다. 처음부터 `script`로 저장한다 |
+| 2초 평균만 봤다 | 로그는 50%인데 관제는 2.5%여서, 측정 방법을 바꿔 다시 쟀다 | 현상의 주기(약 3.1초)와 길이(0.1초)를 먼저 확인하고, 측정 간격을 그보다 짧게 잡는다. 평균과 최댓값을 함께 수집한다 |
+| 관제를 앱보다 늦게 켰다 | OOM·CPU는 30초 만에 끝나 앞부분을 놓쳤다 | 관제가 앱을 기다리게 했다(`monitor.sh`의 대기 기능). 관제를 먼저 켜는 것을 절차에 넣었다 |
+| Deadlock 본 실험에서 스택을 받지 않았다 | 열흘 뒤 다시 재현해 받았고, 그래서 PID가 본 실험과 다르다 | 멈춘 프로세스를 만나면 **종료하기 전에 스택부터** 저장하는 것을 체크리스트 첫 줄에 둔다 |
+| 반복 실험 스크립트를 지우고 수동 절차만 남겼다 | 본문 수치를 만든 스크립트가 이전 커밋에만 있고, 수동 실행에는 `result.txt`(생존 시간, 종료 코드)가 없다 | 수집 스크립트를 저장소에 남기고, 수동 절차와 같은 명령을 쓰게 한다 |
+
+**자동화 보완안**
+- `collect.sh <시나리오> <횟수>` 하나로 관제 시작 → 앱 실행 → 종료 코드·생존 시간을 `result.txt`에 기록 → 다음 회차를 반복한다.
+- 4.1의 Deadlock 조건을 만족하면 `ps -L`, `top -H`, `py-spy dump`를 자동 저장한 뒤 종료시킨다. 사람이 타이밍을 맞출 필요가 없다.
+- 끝나면 회차별 생존 시간과 종료 코드를 표로 출력해, 2부의 비교표를 손으로 옮기지 않게 한다.
+
+**문서화 개선**
+- 세 리포트는 같은 섹션 제목(Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification)을 쓰지만, 증거의 순서와 모양은 리포트마다 조금씩 다르다. 다음에는 "PID → 관제 기록 → 앱 로그 → 종료 코드" 같은 틀을 Issue 템플릿으로 먼저 만들고 채운다.
+- 문서가 길어졌다. 따라 하기, 리포트, 질문을 별도 파일로 나누면 필요한 부분만 찾기 쉽다.
+- GitHub Issue 본문과 README의 리포트가 따로 관리되어 어긋날 수 있다. 한쪽을 원본으로 정하고 다른 쪽은 링크만 둔다.
+
+---
+
 # 부록
 
 ## 폴더 구조
@@ -817,6 +985,8 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 |---|---|
 | `manual_*` | 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다 |
 | `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
+| `deadlock_stack` | Deadlock 재현 후 `py-spy`로 받은 스레드 스택(2026-12-22) |
+| `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](#43-동시-장애의-우선순위와-대응-순서)) |
 
 반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
 그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
@@ -842,6 +1012,7 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 | `top -H -p $PID` | `-H` 스레드별 표시. `q`로 종료 | `%CPU`, `RES`, `TIME+`의 변화 |
 | `grep VmRSS /proc/$PID/status` | 커널이 알려 주는 물리 메모리 사용량 | 반복 실행하며 증가 확인 |
 | `grep ctxt /proc/$PID/task/*/status` | 스레드별로 CPU를 받았다 놓은 횟수 | 늘지 않으면 실행된 적 없음 |
+| `docker exec -u root agent-leak bash -c 'py-spy dump --pid $(pgrep -n -x agent-leak-app) --native'` | Mac에서 실행. 스레드별 파이썬·C 함수 호출 스택 | `acquire_lock`에 멈춘 스레드 |
 | `tail -f $AGENT_LOG_DIR/agent_app.log` | `-f` 새로 추가되는 줄을 계속 표시. `Ctrl+C`로 종료 | 로그가 멈췄는지 |
 | `kill -TERM $PID` | 종료 요청(SIGTERM, 15번) | 듣지 않을 때만 `kill -KILL`(9번) |
 
@@ -852,5 +1023,6 @@ OOM과 CPU는 약 30초 만에 끝나고, 끝난 뒤에는 `ps`나 `top`으로 �
 - 원인 분석은 로그와 시스템 도구의 관찰에 근거한 추론이다. 소스 코드로 확인하지 않았다.
 - After는 600초까지만 관찰했으므로 그 이후의 안정성은 확인하지 않았다.
 - 앱 출력을 파이프로 바로 받으면 `SELF-TERMINATED`, `WATCHDOG` 문구가 남지 않았다. 가상 터미널을 붙여 주는 `script` 명령으로 실행해 해결했다.
-- `monitor.sh`는 2초 간격이라 종료 직전 최대 2초의 변화는 놓칠 수 있다.
+- `monitor.sh`는 2초 간격이라 종료 직전 최대 2초의 변화는 놓칠 수 있다. 개선안은 [4.1](#41-관제-개선-제안)에 있다.
+- Deadlock 스택은 본 실험이 아니라 2026-12-22의 재현에서 받았다. 동시 장애 실험은 조건마다 1회만 했다.
 - `top -d 0.1`의 CPU 값은 측정 구간에 따라 나뉘어 찍히므로 실행할 때마다 최댓값이 다를 수 있다.

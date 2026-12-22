@@ -1,0 +1,50 @@
+Script started on 2026-12-22 10:34:36+09:00 [<not executed on terminal>]
+>>> Starting Agent Boot Sequence...
+[1/6] Checking User Account               [OK]
+   ... Running as service user 'agent' (uid=1000)
+[2/6] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/6] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/6] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/6] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+[6/6] Verifying Mission Environment       [OK]
+   ... MEMORY_LIMIT=256MB, CPU_MAX_OCCUPY=100%, MULTI_THREAD_ENABLE=True
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+2026-12-22 10:34:36,741 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-22 10:34:36,741 [INFO] Agent listening at port 15034
+
+==================================================
+ [ Agent Initiate ] Resource Check 
+==================================================
+ [ MEMORY ] Limit: 256MB 		[ WARNING: Recommend Over 256MB ]
+ [ CPU    ] Limit: 100%  		[ WARNING: Recommend Under 50% ]
+ [ THREAD ] Concurrency: True 		[ WARNING ]
+--------------------------------------------------
+ >>> SYSTEM WARNING: POTENTIAL DEADLOCK IN CONCURRENT MODE.
+==================================================
+
+2026-12-22 10:34:38,762 [INFO] [MemoryWorker] Current Heap: 25MB
+2026-12-22 10:34:41,792 [INFO] [MemoryWorker] Current Heap: 50MB
+2026-12-22 10:34:44,829 [INFO] [MemoryWorker] Current Heap: 75MB
+2026-12-22 10:34:47,867 [INFO] [MemoryWorker] Current Heap: 100MB
+2026-12-22 10:34:50,902 [INFO] [MemoryWorker] Current Heap: 125MB
+2026-12-22 10:34:53,936 [INFO] [MemoryWorker] Current Heap: 150MB
+2026-12-22 10:34:56,974 [INFO] [MemoryWorker] Current Heap: 175MB
+2026-12-22 10:35:00,011 [INFO] [MemoryWorker] Current Heap: 200MB
+2026-12-22 10:35:03,048 [INFO] [MemoryWorker] Current Heap: 225MB
+2026-12-22 10:35:06,085 [INFO] [MemoryWorker] Current Heap: 250MB
+2026-12-22 10:35:09,122 [INFO] [MemoryWorker] Current Heap: 275MB
+2026-12-22 10:35:09,122 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
+2026-12-22 10:35:09,123 [CRITICAL] [MemoryGuard] Self-terminating process 31 to prevent system instability.
+
+
+>>> [SYSTEM] SELF-TERMINATED (Memory Limit Exceeded) <<<
+
+Killed
+
+Script done on 2026-12-22 10:35:09+09:00 [COMMAND_EXIT_CODE="137"]

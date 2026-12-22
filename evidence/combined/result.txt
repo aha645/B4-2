@@ -1,0 +1,5 @@
+MEMORY_LIMIT=256 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=true
+survived_sec=32.4 (Agent listening 10:34:36.741 -> SELF-TERMINATED 10:35:09.123)
+ended_by=app(MemoryGuard)
+exit_code=137
+note=CpuWorker, Worker-Thread 로그 없음. MemoryWorker 만 실행됨

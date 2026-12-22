@@ -1,0 +1,114 @@
+# Deadlock 스택 추적 (2026-12-22, MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true)
+# 조건: 컨테이너에 --cap-add SYS_PTRACE, root 로 py-spy 0.4.4 실행. 앱 바이너리는 수정하거나 디컴파일하지 않았다.
+### 마지막 앱 로그
+2026-12-22 10:31:27,618 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+2026-12-22 10:31:27,618 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-22 10:31:27,626 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+2026-12-22 10:31:27,626 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+
+### 2026-12-22 10:31:58 PID=17
+### py-spy dump --pid 17 --locals
+Process 17: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 17 (idle): "MainThread"
+    _wait_for_tstate_lock (threading.py:1116)
+        Arguments:
+            self: <Thread at 0x77eeb34b8d60>
+            block: True
+            timeout: -1
+        Locals:
+            lock: <_thread.lock at 0x77eeb34b74c0>
+    join (threading.py:1096)
+        Arguments:
+            self: <Thread at 0x77eeb34b8d60>
+            timeout: None
+    trigger_deadlock (os_pbl.py:725)
+        Locals:
+            thread_1_logic: <function at 0x77eeb34c2e60>
+            thread_2_logic: <function at 0x77eeb34c2ef0>
+            t1: <Thread at 0x77eeb34b8d60>
+            t2: <Thread at 0x77eeb34b8f70>
+    run_scenario (os_pbl.py:762)
+        Arguments:
+            self: <ScenariosExecutor at 0x77eeb34b8cd0>
+        Locals:
+            mem_limit: 512
+            cpu_limit: 50
+            thread_mode: True
+    <module> (os_pbl.py:845)
+Thread 18 (idle): "Worker-Thread-1"
+    thread_1_logic (os_pbl.py:693)
+        Locals:
+            thread_name: "Worker-Thread-1"
+    run (threading.py:953)
+        Arguments:
+            self: <Thread at 0x77eeb34b8d60>
+    _bootstrap_inner (threading.py:1016)
+        Arguments:
+            self: <Thread at 0x77eeb34b8d60>
+    _bootstrap (threading.py:973)
+        Arguments:
+            self: <Thread at 0x77eeb34b8d60>
+Thread 19 (idle): "Worker-Thread-2"
+    thread_2_logic (os_pbl.py:712)
+        Locals:
+            thread_name: "Worker-Thread-2"
+    run (threading.py:953)
+        Arguments:
+            self: <Thread at 0x77eeb34b8f70>
+    _bootstrap_inner (threading.py:1016)
+        Arguments:
+            self: <Thread at 0x77eeb34b8f70>
+    _bootstrap (threading.py:973)
+        Arguments:
+            self: <Thread at 0x77eeb34b8f70>
+
+### ps -L
+    TID STAT WCHAN                COMMAND
+     17 SNl+ futex_wait_queue     agent-leak-app
+     18 SNl+ futex_wait_queue     agent-leak-app
+     19 SNl+ futex_wait_queue     agent-leak-app
+
+### 2026-12-22 10:32:06 두 번째 덤프 (native 포함)
+Process 17: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 17 (idle): "MainThread"
+    0x77eeb4193037 (libc.so.6)
+    0x77eeb419eb98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    trigger_deadlock (os_pbl.py:725)
+    run_scenario (os_pbl.py:762)
+    <module> (os_pbl.py:845)
+    0x77eeb412bd90 (libc.so.6)
+Thread 18 (idle): "Worker-Thread-1"
+    0x77eeb4193037 (libc.so.6)
+    0x77eeb419eb98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_1_logic (os_pbl.py:693)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x77eeb41969e3 (libc.so.6)
+    clone (libc.so.6)
+Thread 19 (idle): "Worker-Thread-2"
+    0x77eeb4193037 (libc.so.6)
+    0x77eeb419eb98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_2_logic (os_pbl.py:712)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x77eeb41969e3 (libc.so.6)
+    clone (libc.so.6)
+
+### ctxt
+/proc/17/task/17/status:voluntary_ctxt_switches:	16
+/proc/17/task/17/status:nonvoluntary_ctxt_switches:	0
+/proc/17/task/18/status:voluntary_ctxt_switches:	15
+/proc/17/task/18/status:nonvoluntary_ctxt_switches:	0
+/proc/17/task/19/status:voluntary_ctxt_switches:	17
+/proc/17/task/19/status:nonvoluntary_ctxt_switches:	0

@@ -23,11 +23,14 @@ ENV LANG=C.UTF-8
 #     psmisc                     pstree (프로세스 관계를 나무 모양으로 표시)
 #     iproute2                   ss (포트 상태 확인)
 #     tzdata                     시간대 정보
+#     python3-pip                py-spy 설치용(아래)
+#   pip3 install py-spy         멈춘 파이썬 프로세스의 스레드별 스택을 읽는 도구(Deadlock 진단)
 #   rm -rf /var/lib/apt/lists/*  설치 후 필요 없는 목록을 지워 이미지 용량을 줄인다
 #   ln -sf ... /etc/localtime    시간대를 한국으로 맞춘다(로그 시각의 기준)
 #   echo ... > /etc/timezone     시간대 이름을 기록한다
 RUN apt-get update \
- && apt-get install -y --no-install-recommends procps psmisc iproute2 tzdata \
+ && apt-get install -y --no-install-recommends procps psmisc iproute2 tzdata python3-pip \
+ && pip3 install --no-cache-dir py-spy==0.4.4 \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime \
  && echo Asia/Seoul > /etc/timezone
