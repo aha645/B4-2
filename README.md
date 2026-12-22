@@ -38,7 +38,7 @@
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
 | 7 | Issue 형식 보고서 3건 | [#1](https://github.com/aha645/B4-2/issues/1) · [#2](https://github.com/aha645/B4-2/issues/2) · [#3](https://github.com/aha645/B4-2/issues/3), 2부 리포트 1~3 | `gh issue list --repo aha645/B4-2` | `[Bug]` 이슈 3건. 본문은 모두 Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification의 4절 |
-| 8 | 증거 명시(시각, 핵심 로그, PID) | 리포트 1·2 2절의 "시각 / PID의 상태 / 출처" 표 | `grep -h "Self-terminating process" evidence/oom_256_run*/app.log` | 3회 각각 시각과 PID(`13176`, `13866`, `14549`)가 한 줄에 나온다 |
+| 8 | 증거 명시(시각, 핵심 로그, PID) | 리포트 1~3 2절의 "시각 / PID의 상태 / 출처" 표 | `grep -h "Self-terminating process" evidence/oom_256_run*/app.log` | 3회 각각 시각과 PID(`13176`, `13866`, `14549`)가 한 줄에 나온다 |
 | 9 | `monitor.sh` 사용법과 주기 | [`bin/monitor.sh`](bin/monitor.sh) 주석, [관제 기록 읽는 법](#관제-기록-읽는-법) | `sed -n '4,6p' bin/monitor.sh` | `사용법: monitor.sh [로그파일] [간격(초)]`과 예시. 실행하면 2초마다 `[시각] PROCESS:… PID:… CPU:… RSS:… LOG_IDLE:…` 한 줄 |
 | 10 | 도구 선택과 옵션 의미 | [확인용 명령어 모음](#확인용-명령어-모음), 1부 코드 블록의 주석 | 읽기 | 명령마다 옵션의 뜻과 "볼 것" |
 | 11 | 진단 흐름(도구 순서, 판단 근거) | 3부 Q14, Q22, 1부 4단계 ①~⑤ | 4단계를 따라 한다 | 단계마다 ✅ 확인에 적힌 화면이 나온다 |
@@ -200,7 +200,7 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
 time script -qefc ./agent-leak-app /evidence/my_cpu/app.log; echo "exit_code=$?"
 ```
 
-**④ 24~37초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다).
+**④ 27~37초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다. 지금까지 6회 실행에서 27.3~36.7초).
 
 ✅ **확인:** [앱] `Current Load`가 50%를 넘은 직후 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`
 
@@ -334,7 +334,7 @@ tail -n 2 /evidence/my_*/monitor.log
 | 테스트 | 바꾼 변수 | Before | After(5단계) |
 |---|---|---|---|
 | OOM | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(137) | 계속 실행 |
-| CPU | `CPU_MAX_OCCUPY` 100 → 50 | 24~37초에 Watchdog 종료(143) | 계속 실행 |
+| CPU | `CPU_MAX_OCCUPY` 100 → 50 | 27~37초에 Watchdog 종료(143) | 계속 실행 |
 | Deadlock | `MULTI_THREAD_ENABLE` true → false | 약 7초에 멈춤 | 계속 실행 |
 
 왜 이런 결과가 나오는지는 [2부. 분석 리포트](#2부-분석-리포트)에 있다.
@@ -601,6 +601,18 @@ PID는 그대로 있고 오류 메시지도 종료도 없다. 180초를 지켜�
 ## 2. Evidence & Logs (증거 자료)
 
 **재현 방법:** [4단계](#4단계-deadlock-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`이다.
+
+**요약:** 멈춘 뒤 180초 동안 PID 20596은 살아 있었고, `CPU` 0.0%(관제 90회 모두), 10초간 모든 스레드의 `ctxt` 증가 0, RSS는 늘지 않고 17.9 → 10.8MB로 줄었다. 일을 하지 않고 기다리기만 한 것이다.
+
+| 시각 | PID 20596의 상태 | 출처 |
+|---|---|---|
+| 18:34:21.395 | 앱 시작(`Agent listening at port 15034`) | app.log |
+| 18:34:28.433 | Thread-1이 `Shared_Memory_A`, Thread-2가 `Socket_Pool_B`를 잡음 | app.log |
+| 18:34:30.444 | 두 스레드가 서로의 락을 기다림(`Status: BLOCKED`). 이후 로그 없음 | app.log |
+| 18:35:01 | `LOG_IDLE:31s`, `CPU:0.0%`, `THR:3` | monitor.log |
+| 18:37:21 → 18:37:31 | 스레드 3개 모두 `futex_wait`, `ctxt` 값 변화 없음 | snapshot.txt |
+| 18:37:31 | `LOG_IDLE:181s`, 관찰을 마치고 `kill -TERM` | monitor.log |
+| 18:37:33 | `PID:20596 NOT RUNNING`, 종료 코드 143 | monitor.log, result.txt |
 
 아래 시스템 도구 출력은 모두 [snapshot.txt](evidence/deadlock_run1/snapshot.txt)에 있다.
 
