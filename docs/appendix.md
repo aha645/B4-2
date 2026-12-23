@@ -54,7 +54,7 @@
 | `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
 | `deadlock_stack` | Deadlock 재현 후 `py-spy`로 받은 스레드 스택(2026-12-22) |
 | `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#43-동시-장애의-우선순위와-대응-순서)) |
-| `alert_*` | 경보 기능을 넣은 `monitor.sh`로 네 조건을 실행한 기록. `hang_snapshot.txt`, `exit_last_log.txt`는 경보가 자동으로 저장한 파일(2026-12-22) |
+| `alert_*` | 경보 기능을 넣은 `monitor.sh`로 네 조건을 실행한 기록. `hang_snapshot.txt`, `exit_last_log.txt`는 경보가 자동으로 저장한 파일(2026-12-22). `exit_last_log.txt`(앱 로그 마지막 20줄)는 `app.log`와 겹쳐 이후 `monitor.sh`에서 뺐다 |
 | `alert_deadlock_stack` | 스택 자동 저장을 넣은 뒤 Deadlock 조건으로 실행한 기록. `hang_snapshot.txt`에 `py-spy` 스택 포함(2026-12-23) |
 
 반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/dd2312b/bin)에서 볼 수 있다.

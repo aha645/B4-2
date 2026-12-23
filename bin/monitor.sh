@@ -30,7 +30,8 @@
 #                     관제 시작 후 WARMUP_SEC 초(기본 5) 동안은 판정하지 않는다(앱 시작 직후의 순간 CPU 제외)
 #   ALERT:HANG        LOG_IDLE 이 HANG_SEC 초(기본 10) 이상이고, 같은 시간 동안 모든 스레드의 문맥 전환(ctxt)이 0회
 #                     → 스냅샷폴더/hang_snapshot.txt 에 ps -L, ctxt, top -H, 앱 로그 끝부분, 스레드 스택(py-spy)을 자동 저장
-#   ALERT:EXIT        프로세스가 사라졌다 → 스냅샷폴더/exit_last_log.txt 에 앱 로그 마지막 20줄을 저장
+#   ALERT:EXIT        프로세스가 사라졌다 → 앱 로그의 마지막 줄을 붙여 종료 원인을 이 기록만으로 알 수 있게 한다
+#                     (앱의 전체 출력은 앱을 실행할 때 script 로 app.log 에 따로 저장하므로 여기서는 복사하지 않는다)
 #
 # 자주 나오는 문법
 #   $(명령)        명령의 출력 결과를 값으로 사용
@@ -278,7 +279,8 @@ while :; do
 done
 
 # 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각과 앱 로그의 마지막 줄을 남긴다.
+# 마지막 줄로 장애 종류가 구분된다(MemoryGuard Self-terminating, CPU Threshold Violated, WAITING ... BLOCKED).
+# cut -c 25- 는 앞의 시각 '2026-12-22 11:31:47,366 '(24글자)을 뗀다. 줄 앞에 관제 시각이 이미 있다.
 # 종료 코드는 앱을 실행한 셸만 알 수 있으므로, 앱 터미널의 exit_code= 를 함께 본다.
 echo "[$(now)] PROCESS:$APP_NAME PID:$pid NOT RUNNING" >> "$OUT"
-tail -n 20 "$APP_LOG" > "$SNAP_DIR/exit_last_log.txt" 2>/dev/null
 echo "[$(now)] ALERT:EXIT PID:$pid last log: $(tail -n 1 "$APP_LOG" 2>/dev/null | cut -c 25-)" >> "$OUT"
