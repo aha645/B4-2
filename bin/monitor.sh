@@ -84,6 +84,13 @@ echo "[INFO] monitoring PID $pid (snapshots: $SNAP_DIR)" >&2
 # 관제 터미널에서 export 하지 않아도 앱과 같은 값을 쓴다. 항목은 \0 으로 구분되어 있어 줄바꿈으로 바꾼다.
 mem_limit=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1 == "MEMORY_LIMIT" { print $2 + 0 }')
 
+# 프로세스 CPU 시간은 두 곳에서 읽는다.
+#   /proc/PID/stat             모든 스레드 합(끝난 스레드 포함), 10ms 단위 → 2초 평균 CPU (sample)
+#   /proc/PID/task/*/schedstat 살아 있는 스레드별, 나노초 단위   → 0.1초 최댓값 CPU_MAX (run_ns)
+# 0.1초 구간에서는 10ms 단위가 ±10%p 오차라 schedstat 이 필요하고,
+# 긴 구간에서는 끝난 스레드까지 세고 top/ps 와 출처가 같은 stat 이 낫다.
+# (/proc/PID/schedstat 은 메인 스레드 하나의 값이라 쓰지 않는다)
+
 # 현재 시점의 누적값 네 개를 출력한다: 프로세스CPU틱 시스템전체틱 시스템유휴틱 부팅후경과(초)
 sample() {
     local p s u
