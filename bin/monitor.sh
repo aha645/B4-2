@@ -91,7 +91,18 @@ mem_limit=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1 == "ME
 # 긴 구간에서는 끝난 스레드까지 세고 top/ps 와 출처가 같은 stat 이 낫다.
 # (/proc/PID/schedstat 은 메인 스레드 하나의 값이라 쓰지 않는다)
 
-# 현재 시점의 누적값 네 개를 출력한다: 프로세스CPU틱 시스템전체틱 시스템유휴틱 부팅후경과(초)
+# sample: 현재 시점의 누적값 네 개를 출력한다. 2초 평균 CPU, SYS_CPU 를 계산하는 재료다.
+#   인자       없음
+#   읽는 변수  pid
+#   읽는 파일  /proc/$pid/stat, /proc/stat, /proc/uptime
+#   출력       "프로세스CPU 시스템전체 시스템유휴 경과" 네 값을 공백으로 구분해 한 줄
+#                1 프로세스CPU  utime+stime(틱, 1/CLK_TCK 초)   /proc/$pid/stat 14, 15번째
+#                2 시스템전체   모든 코어의 CPU 시간 합(틱)     /proc/stat 'cpu ' 줄 2~9번째
+#                3 시스템유휴   idle+iowait(틱)                 /proc/stat 'cpu ' 줄 5, 6번째
+#                4 경과         부팅 후 경과 시간(초)           /proc/uptime 첫째 값
+#   종료 코드  0 정상, 1 /proc/$pid/stat 을 읽지 못함(프로세스가 끝남)
+#   바꾸는 것  없음(p, s, u 는 local)
+#   예)        prev=$(sample) || exit 1      → "1234 98765432 87654321 12345.67"
 sample() {
     local p s u
     # /proc/PID/stat 의 utime(14번째)+stime(15번째) = 이 프로세스가 쓴 CPU 시간.
@@ -104,18 +115,48 @@ sample() {
     echo "$p $s $u"
 }
 
-# 모든 스레드가 CPU 에서 실행된 시간의 합(나노초). /proc/PID/task/*/schedstat 의 첫째 값이다.
+# run_ns: 모든 스레드가 CPU 에서 실행된 시간의 합(나노초). /proc/PID/task/*/schedstat 의 첫째 값이다.
 # 틱(0.01초) 단위인 stat 과 달리 나노초 단위라 0.1초 구간도 정확히 잴 수 있다.
+#   인자       없음
+#   읽는 변수  pid
+#   읽는 파일  /proc/$pid/task/*/schedstat (스레드마다 하나)
+#   출력       살아 있는 모든 스레드의 실행 시간 합(나노초, 정수). 프로세스가 없으면 0
+#   종료 코드  항상 0
+#   바꾸는 것  없음
+#   예)        n0=$(run_ns); sleep 0.1; n1=$(run_ns)  → (n1-n0)/지난ns*100 이 0.1초 구간 CPU(%)
 run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'; }
 
-# 모든 스레드의 문맥 전환 횟수 합(자발적 + 비자발적). 늘지 않으면 어떤 스레드도 실행되지 않은 것이다.
+# ctxt_sum: 모든 스레드의 문맥 전환 횟수 합(자발적 + 비자발적). 늘지 않으면 어떤 스레드도 실행되지 않은 것이다.
+#   인자       없음
+#   읽는 변수  pid
+#   읽는 파일  /proc/$pid/task/*/status 의 voluntary_ctxt_switches, nonvoluntary_ctxt_switches
+#   출력       모든 스레드의 문맥 전환 횟수 합(정수). 프로세스가 없으면 0
+#   종료 코드  항상 0
+#   바꾸는 것  없음
+#   예)        c=$(ctxt_sum)  → 직전 값과 같으면 정체 시간이 늘어난다(HANG 판정)
 ctxt_sum() { cat /proc/"$pid"/task/*/status 2>/dev/null | awk '/ctxt_switches/ { s += $2 } END { print s + 0 }'; }
 
+# now: 현재 시각. 모든 기록 줄의 [시각] 에 쓴다.
+#   인자 없음 / 출력 "YYYY-MM-DD HH:MM:SS" (예: 2026-12-23 14:32:04) / 종료 코드 항상 0 / 바꾸는 것 없음
 now() { date '+%F %T'; }
 
 # 경보 상태. 같은 경보를 매 줄 반복하지 않고, 시작과 해소 때만 한 번씩 남긴다.
-#   alert 이름 조건(1/0) 설명   새로 경보가 켜졌을 때만 성공(0)을 돌려준다
+# active: 지금 켜져 있는 경보 이름을 키로 갖는 연관 배열
 declare -A active=()
+# alert: 경보 상태가 바뀔 때만 OUT 에 한 줄을 남긴다.
+#   사용법     alert 이름 조건 설명
+#   인자       $1 name  경보 이름(MEM_HIGH, MEM_GROWTH, CPU_HIGH, HANG)
+#              $2 on    지금 조건을 만족하는지. 1 만족, 0 불만족
+#              $3 msg   ALERT 줄 끝에 붙일 설명
+#   읽는 변수  pid, OUT
+#   바꾸는 것  active[name] (켜질 때 추가, 풀릴 때 삭제), OUT 파일(이어 쓰기)
+#   출력       없음(표준 출력에 쓰지 않는다)
+#   동작과 종료 코드
+#     on=1, 꺼져 있었음 → active 에 추가, "[시각] ALERT:이름 PID:번호 설명"  → 0 (새로 켜짐)
+#     on=1, 이미 켜짐   → 아무것도 하지 않음                              → 1
+#     on=0, 켜져 있었음 → active 에서 삭제, "[시각] RESOLVED:이름 PID:번호"  → 1
+#     on=0, 꺼져 있었음 → 아무것도 하지 않음                              → 1
+#   예)        alert HANG $hang "..." && hang_snapshot   → 처음 켜질 때 한 번만 스냅샷 저장
 alert() {
     local name=$1 on=$2 msg=$3
     if (( on )) && [[ -z ${active[$name]:-} ]]; then
@@ -129,8 +170,16 @@ alert() {
     return 1
 }
 
-# HANG 경보 때 멈춘 상태를 저장한다. 프로세스가 살아 있을 때만 얻을 수 있는 증거다.
+# hang_snapshot: HANG 경보 때 멈춘 상태를 저장한다. 프로세스가 살아 있을 때만 얻을 수 있는 증거다.
 # 스택(py-spy)은 root 권한이 필요해 여기서는 받지 않고, 받는 명령을 안내한다.
+#   인자       없음
+#   읽는 변수  pid, SNAP_DIR, APP_LOG, OUT
+#   쓰는 파일  $SNAP_DIR/hang_snapshot.txt (덮어쓰기)
+#                ps -L(스레드별 상태, WCHAN), 스레드별 ctxt, top -H 1회, 앱 로그 마지막 5줄, py-spy 안내
+#              $OUT (이어 쓰기) "[시각] SNAPSHOT saved 파일경로"
+#   출력       없음(모두 파일로)
+#   종료 코드  마지막 echo 의 결과라 사실상 항상 0
+#   바꾸는 것  없음(f 는 local)
 hang_snapshot() {
     local f="$SNAP_DIR/hang_snapshot.txt"
     {
