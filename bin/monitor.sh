@@ -30,6 +30,7 @@
 #                     관제 시작 후 WARMUP_SEC 초(기본 5) 동안은 판정하지 않는다(앱 시작 직후의 순간 CPU 제외)
 #   ALERT:HANG        LOG_IDLE 이 HANG_SEC 초(기본 10) 이상이고, 같은 시간 동안 모든 스레드의 문맥 전환(ctxt)이 0회
 #                     → 스냅샷폴더/hang_snapshot.txt 에 ps -L, ctxt, top -H, 앱 로그 끝부분, 스레드 스택(py-spy)을 자동 저장
+#                     켜진 뒤에는 앱 로그가 다시 써질 때만 RESOLVED 로 푼다(py-spy 가 붙으면 문맥 전환이 생기기 때문)
 #   ALERT:EXIT        프로세스가 사라졌다 → 앱 로그의 마지막 줄을 붙여 종료 원인을 이 기록만으로 알 수 있게 한다
 #                     (앱의 전체 출력은 앱을 실행할 때 script 로 app.log 에 따로 저장하므로 여기서는 복사하지 않는다)
 #
@@ -282,7 +283,13 @@ while :; do
     # HANG: 문맥 전환 수가 바뀌면 그 시각을 기억한다. 로그도 멈추고 전환도 HANG_SEC 초 동안 없으면 경보.
     c=$(ctxt_sum)
     [[ $c != "$last_ctxt" ]] && { last_ctxt=$c; ctxt_since=$SECONDS; }
-    hang=$(( idle >= HANG_SEC && SECONDS - ctxt_since >= HANG_SEC ))
+    # 한 번 켜진 뒤에는 앱 로그가 다시 써질 때만 푼다. 스냅샷의 py-spy 가 스택을 읽으려고 스레드를
+    # 잠깐 멈추면(ptrace) 문맥 전환 수가 늘어나, 전환 수로 풀면 2초 뒤 RESOLVED, 12초 뒤 다시 HANG 이 반복된다.
+    if [[ -n ${active[HANG]:-} ]]; then
+        hang=$(( idle >= HANG_SEC ))
+    else
+        hang=$(( idle >= HANG_SEC && SECONDS - ctxt_since >= HANG_SEC ))
+    fi
     alert HANG $hang "LOG_IDLE:${idle}s, no context switch for $(( SECONDS - ctxt_since ))s" && hang_snapshot
 
     # 다음 예정 시각. 스냅샷 저장처럼 오래 걸려 이미 지난 칸은 건너뛰고 다음 칸에 맞춘다.

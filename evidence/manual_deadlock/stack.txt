@@ -1,0 +1,33 @@
+Process 154323: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 154323 (idle): "MainThread"
+    0x7db6697d6037 (libc.so.6)
+    0x7db6697e1b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    trigger_deadlock (os_pbl.py:725)
+    run_scenario (os_pbl.py:762)
+    <module> (os_pbl.py:845)
+    0x7db66976ed90 (libc.so.6)
+Thread 154891 (idle): "Worker-Thread-1"
+    0x7db6697d6037 (libc.so.6)
+    0x7db6697e1b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_1_logic (os_pbl.py:693)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x7db6697d99e3 (libc.so.6)
+    clone (libc.so.6)
+Thread 154892 (idle): "Worker-Thread-2"
+    0x7db6697d6037 (libc.so.6)
+    0x7db6697e1b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_2_logic (os_pbl.py:712)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x7db6697d99e3 (libc.so.6)
+    clone (libc.so.6)

@@ -1,4 +1,4 @@
 MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
-survived_sec=179.9
+survived_sec=179.6
 ended_by=observer (still alive at 180s, stopped with SIGTERM)
 exit_code=143

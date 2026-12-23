@@ -1,32 +1,32 @@
-Sat Dec 12 20:17:14 KST 2026
-agent        990     983  0 20:16 ?        00:00:00 script -qefc ./agent-leak-app /evidence/manual_deadlock/app.log
-agent        991     990  0 20:16 pts/0    00:00:00 sh -c ./agent-leak-app
-agent        992     991  0 20:16 pts/0    00:00:00 ./agent-leak-app
-agent        995     992  0 20:16 pts/0    00:00:00 ./agent-leak-app
+Wed Dec 23 19:10:37 KST 2026
+agent     154312  154299  0 19:10 ?        00:00:00 script -qefc ./agent-leak-app /evidence/manual_deadlock/app.log
+agent     154315  154312  0 19:10 pts/0    00:00:00 sh -c ./agent-leak-app
+agent     154317  154315  0 19:10 pts/0    00:00:00 ./agent-leak-app
+agent     154323  154317  0 19:10 pts/0    00:00:00 ./agent-leak-app
     PID     TID STAT     TIME WCHAN                COMMAND
-    995     995 SNl+ 00:00:00 futex_wait           agent-leak-app
-    995    1061 SNl+ 00:00:00 futex_wait           agent-leak-app
-    995    1062 SNl+ 00:00:00 futex_wait           agent-leak-app
-/proc/995/task/1061/status:voluntary_ctxt_switches:	10
-/proc/995/task/1061/status:nonvoluntary_ctxt_switches:	0
-/proc/995/task/1062/status:voluntary_ctxt_switches:	13
-/proc/995/task/1062/status:nonvoluntary_ctxt_switches:	0
-/proc/995/task/995/status:voluntary_ctxt_switches:	13
-/proc/995/task/995/status:nonvoluntary_ctxt_switches:	18
-Sat Dec 12 20:17:24 KST 2026
-/proc/995/task/1061/status:voluntary_ctxt_switches:	10
-/proc/995/task/1061/status:nonvoluntary_ctxt_switches:	0
-/proc/995/task/1062/status:voluntary_ctxt_switches:	13
-/proc/995/task/1062/status:nonvoluntary_ctxt_switches:	0
-/proc/995/task/995/status:voluntary_ctxt_switches:	13
-/proc/995/task/995/status:nonvoluntary_ctxt_switches:	18
-top - 20:17:24 up  4:38,  0 users,  load average: 0.26, 0.44, 0.32
+ 154323  154323 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+ 154323  154891 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+ 154323  154892 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+/proc/154323/task/154323/status:voluntary_ctxt_switches:	13
+/proc/154323/task/154323/status:nonvoluntary_ctxt_switches:	2
+/proc/154323/task/154891/status:voluntary_ctxt_switches:	13
+/proc/154323/task/154891/status:nonvoluntary_ctxt_switches:	0
+/proc/154323/task/154892/status:voluntary_ctxt_switches:	15
+/proc/154323/task/154892/status:nonvoluntary_ctxt_switches:	0
+Wed Dec 23 19:10:47 KST 2026
+/proc/154323/task/154323/status:voluntary_ctxt_switches:	13
+/proc/154323/task/154323/status:nonvoluntary_ctxt_switches:	2
+/proc/154323/task/154891/status:voluntary_ctxt_switches:	13
+/proc/154323/task/154891/status:nonvoluntary_ctxt_switches:	0
+/proc/154323/task/154892/status:voluntary_ctxt_switches:	15
+/proc/154323/task/154892/status:nonvoluntary_ctxt_switches:	0
+top - 19:10:47 up  9:40,  0 users,  load average: 0.24, 0.19, 0.22
 Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  0.0 us,  0.0 sy,  3.2 ni, 96.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  16064.1 total,  15374.2 free,    518.1 used,    171.8 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15291.4 avail Mem 
+%Cpu(s):  0.0 us,  0.4 sy,  0.0 ni, 99.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  64169.4 total,  57172.5 free,   5587.5 used,   1409.4 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  57928.9 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-    995 agent     30  10  170164  16172   7568 S   0.0   0.1   0:00.06 agent-l+
-   1061 agent     30  10  170164  16172   7568 S   0.0   0.1   0:00.00 agent-l+
-   1062 agent     30  10  170164  16172   7568 S   0.0   0.1   0:00.00 agent-l+
+ 154323 agent     30  10  170596  14468   6064 S   0.0   0.0   0:00.07 agent-l+
+ 154891 agent     30  10  170596  14468   6064 S   0.0   0.0   0:00.00 agent-l+
+ 154892 agent     30  10  170596  14468   6064 S   0.0   0.0   0:00.00 agent-l+

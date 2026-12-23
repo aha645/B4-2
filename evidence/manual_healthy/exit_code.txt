@@ -1,0 +1,2 @@
+real=149.6s
+exit_code=143

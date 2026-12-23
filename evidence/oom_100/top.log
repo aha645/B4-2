@@ -1,26 +1,26 @@
-top - 18:27:55 up  2:49,  0 users,  load average: 0.31, 0.20, 0.18
+top - 18:47:57 up  9:17,  0 users,  load average: 0.13, 0.22, 0.46
 Tasks:   1 total,   0 running,   1 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  0.0 us,  0.6 sy,  2.9 ni, 96.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  16064.1 total,  15182.2 free,    641.6 used,    240.3 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15145.8 avail Mem 
+%Cpu(s):  0.1 us,  1.0 sy,  0.0 ni, 98.8 id,  0.1 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  64169.4 total,  57219.1 free,   5542.4 used,   1407.9 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  57974.7 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  12922 agent     30  10   22700  17972   9448 S   0.0   0.1   0:00.04 agent-l+
+  48883 agent     30  10   22756  14136   5808 S   0.0   0.0   0:00.07 agent-l+
 
-top - 18:28:00 up  2:49,  0 users,  load average: 0.29, 0.19, 0.18
+top - 18:48:02 up  9:17,  0 users,  load average: 0.12, 0.21, 0.45
 Tasks:   1 total,   0 running,   1 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  0.3 us,  0.2 sy,  2.7 ni, 96.6 id,  0.0 wa,  0.0 hi,  0.2 si,  0.0 st
-MiB Mem :  16064.1 total,  15128.1 free,    695.7 used,    240.3 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15091.7 avail Mem 
+%Cpu(s):  0.1 us,  0.7 sy,  0.0 ni, 99.1 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  64169.4 total,  57166.8 free,   5594.7 used,   1407.9 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  57922.4 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  12922 agent     30  10   73908  69180   9448 S   0.0   0.4   0:00.04 agent-l+
+  48883 agent     30  10   73964  65344   5808 S   0.0   0.1   0:00.11 agent-l+
 
-top - 18:28:05 up  2:49,  0 users,  load average: 0.27, 0.19, 0.18
+top - 18:48:07 up  9:17,  0 users,  load average: 0.11, 0.21, 0.45
 Tasks:   0 total,   0 running,   0 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  0.2 us,  0.8 sy,  3.0 ni, 96.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  16064.1 total,  15097.5 free,    719.3 used,    247.3 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15068.2 avail Mem 
+%Cpu(s):  0.1 us,  0.7 sy,  0.0 ni, 99.2 id,  0.1 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  64169.4 total,  57134.6 free,   5626.9 used,   1407.9 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  57890.2 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
 

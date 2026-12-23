@@ -1,5 +1,5 @@
 MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=true
-survived_sec=39.5 (Agent listening 10:35:47.395 -> CPU Threshold Violated 10:36:26.889)
+survived_sec=42.6 (Agent listening 19:02:06.033 -> CPU Threshold Violated 19:02:48.650)
 ended_by=app(Watchdog)
 exit_code=143
 note=Worker-Thread 로그 없음. CpuWorker 만 실행됨
