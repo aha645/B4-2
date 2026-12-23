@@ -29,7 +29,7 @@
 | 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `test -w $AGENT_LOG_DIR && echo writable` | `writable` | `[5/6] Verifying Log Permission [OK]` |
 | 3개 제한값의 범위 | 실험별로 지정 | `grep "MEMORY_LIMIT=" /evidence/my_oom/app.log` | 부트 로그의 `MEMORY_LIMIT=256MB, CPU_MAX_OCCUPY=50%, MULTI_THREAD_ENABLE=False` | `[6/6] Verifying Mission Environment [OK]` |
 
-장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 2코어의 상한을 두고 포트는 호스트에 공개하지 않았다.
+장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 사용 시간 코어 2개 분량의 상한을 두고 포트는 호스트에 공개하지 않았다. CPU 상한은 특정 코어 2개를 배정하는 것이 아니라 0.1초마다 컨테이너 전체의 CPU 사용 시간을 0.2초로 제한하는 것이므로, 앱은 호스트의 어느 코어에서나 실행될 수 있다.
 바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
 
 ## 관제 기록 읽는 법
