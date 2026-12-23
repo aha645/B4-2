@@ -171,13 +171,13 @@ alert() {
 }
 
 # hang_snapshot: HANG 경보 때 멈춘 상태를 저장한다. 프로세스가 살아 있을 때만 얻을 수 있는 증거다.
-# 스택(py-spy)은 root 권한이 필요해, sudo 로 허용된 app-stack 하나만 root 로 실행한다(monitor.sh 는 그대로 agent).
+# 스택(py-spy)은 root 권한이 필요해, sudo 로 허용된 'py-spy dump' 만 root 로 실행한다(monitor.sh 는 그대로 agent).
 # sudo 규칙이 없는 환경이면 실패 사유와 함께 직접 받는 명령을 안내한다.
 #   인자       없음
 #   읽는 변수  pid, SNAP_DIR, APP_LOG, OUT
 #   쓰는 파일  $SNAP_DIR/hang_snapshot.txt (덮어쓰기)
 #                ps -L(스레드별 상태, WCHAN), 스레드별 ctxt, top -H 1회, 앱 로그 마지막 5줄,
-#                스레드 스택(sudo -n app-stack $pid, 최대 30초). 실패하면 직접 받는 명령을 안내
+#                스레드 스택(sudo -n py-spy dump --pid $pid --native, 최대 30초). 실패하면 직접 받는 명령을 안내
 #              $OUT (이어 쓰기) "[시각] SNAPSHOT saved 파일경로"
 #   출력       없음(모두 파일로)
 #   종료 코드  마지막 echo 의 결과라 사실상 항상 0
@@ -191,8 +191,8 @@ hang_snapshot() {
         echo "### top -H"; top -H -b -n 1 -p "$pid"
         echo "### app log (last 5)"; tail -n 5 "$APP_LOG"
         # sudo -n: 비밀번호를 묻지 않는다. 허용 규칙이 없으면 멈추지 않고 바로 실패한다
-        echo "### stack (sudo -n /usr/local/bin/app-stack $pid)"
-        timeout 30 sudo -n /usr/local/bin/app-stack "$pid" \
+        echo "### stack (sudo -n py-spy dump --pid $pid --native)"
+        timeout 30 sudo -n /usr/local/bin/py-spy dump --pid "$pid" --native \
             || echo "### stack 자동 수집 실패 → Mac 에서 실행: docker exec -u root agent-leak bash -c 'py-spy dump --pid $pid --native'"
     } > "$f" 2>&1
     echo "[$(now)] SNAPSHOT saved $f" >> "$OUT"

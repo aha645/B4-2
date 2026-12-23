@@ -12,7 +12,6 @@
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── app/                  과제 제공 앱 agent-leak-app-x86
 ├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록하고, 이상 시 경보(ALERT)와 스냅샷 저장
-├── bin/app-stack         HANG 경보 때 sudo 로 root 실행하는 스택 추적(py-spy dump) 전용 명령
 ├── evidence/             실험별 기록과 그래프(리포트 증거)
 └── runs/                 EVIDENCE_DIR 로 빈 폴더에서 시작할 때의 기록(git 제외, 직접 만든 경우만 있음)
 ```

@@ -644,7 +644,7 @@ Thread 19 (idle): "Worker-Thread-2"
 - 두 워커가 모두 **락을 얻는 함수(`PyThread_acquire_lock_timed`) 안에서** 멈춰 있다. 로그의 `WAITING for … (Status: BLOCKED)`가 실제로 락 획득 대기라는 직접 증거다.
 - 메인 스레드는 `join`, 즉 워커가 끝나기를 기다린다. 워커가 끝나지 않으므로 메인도 영원히 기다린다.
 - 8초 간격의 두 번째 덤프에서도 세 스레드의 위치가 같았고, 모두 `ps -L`의 `futex_wait_queue`에 있었다.
-- 경보 때 스택을 자동으로 저장하게 바꾼 뒤(2026-12-23) 다시 재현했을 때도, `HANG` 경보의 [hang_snapshot.txt](evidence/alert_deadlock_stack/hang_snapshot.txt)에 세 스레드가 같은 위치(`os_pbl.py:693`, `:712`, `:725`)로 기록되었다(PID 1536).
+- 경보 때 스택을 자동으로 저장하게 바꾼 뒤(2026-12-23) 다시 재현했을 때도, `HANG` 경보의 [hang_snapshot.txt](evidence/alert_deadlock_stack/hang_snapshot.txt)에 세 스레드가 같은 위치(`os_pbl.py:693`, `:712`, `:725`)로 기록되었다(PID 39).
 - 스택은 실행 중인 프로세스의 메모리를 읽은 것이다. 바이너리를 수정하거나 디컴파일하지 않았다. 커널 스택(`/proc/PID/task/*/stack`)은 컨테이너 안의 root로도 권한이 없어 읽지 못했다.
 
 > 180초 동안 RSS는 17.9MB에서 10.8MB로 줄었다. 앱이 동작한 것이 아니다. `top`의 SHR(파일에서 읽어 온 공유 메모리)이 줄어든 만큼 RES도 줄었으므로, 쓰지 않는 페이지를 커널이 회수한 것으로 보인다.
@@ -700,7 +700,7 @@ Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thre
 **근본 해결 제안**
 - 모든 스레드가 **같은 순서(A → B)로** 락을 잡게 한다. 순환 대기가 원천적으로 사라지는 가장 간단한 방법이다.
 - 락에 제한 시간을 두고(`lock.acquire(timeout=5)`) 실패하면 가진 락을 놓고 재시도한다.
-- 프로세스는 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 `ctxt`가 함께 10초 넘게 멈추면 알리는 `HANG` 경보를 넣었다([4.1 구현과 검증](docs/operations.md#41-관제-개선-제안)). 경보가 울리면 스레드 상태와 `py-spy` 스택을 `hang_snapshot.txt`에 자동으로 저장한다. 스택은 root 권한이 필요해, `sudo`로 허용한 `app-stack` 한 명령만 root로 실행한다(관제 자체는 `agent` 계정).
+- 프로세스는 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 `ctxt`가 함께 10초 넘게 멈추면 알리는 `HANG` 경보를 넣었다([4.1 구현과 검증](docs/operations.md#41-관제-개선-제안)). 경보가 울리면 스레드 상태와 `py-spy` 스택을 `hang_snapshot.txt`에 자동으로 저장한다. 스택은 root 권한이 필요해, `sudo`로 허용한 `py-spy dump` 한 명령만 root로 실행한다(관제 자체는 `agent` 계정).
 
 ---
 

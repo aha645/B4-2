@@ -31,7 +31,7 @@
 | CPU 측정 | `/proc/PID/stat`을 0.1초마다 읽기 | `/proc/PID/task/*/schedstat`을 0.1초마다 읽기 | `stat`은 0.01초 단위라 0.1초 구간에서는 약 10% 단위로 거칠다. `schedstat`은 나노초 단위다 |
 | CPU 판정 | 최댓값 **또는** `Current Load` ≥ 45% | `LOAD`가 있으면 `LOAD`만, 없을 때만 `CPU_MAX`. 시작 후 5초는 판정하지 않음 | 처음 계획대로 하자 메모리 정리 순간과 앱 시작 직후에 오탐이 났다(아래 검증) |
 | CPU 주의 | 3회 연속 상승 | 넣지 않음 | 판정이 복잡해지는 데 비해 이번 검증에서는 45% 경고만으로 종료 6.4초 전에 알렸다 |
-| Deadlock 자동 저장 | `ps -L`, `top -H`, `py-spy dump` | `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, `py-spy dump`(`sudo -n app-stack PID`) | `py-spy`는 root 권한이 필요한데 관제는 `agent` 계정으로 돈다. 처음에는 명령만 안내했고, 2026-12-23에 PID 하나만 받는 [`app-stack`](../bin/app-stack)만 `sudo`로 root 실행을 허용했다(아래 "스택 자동 저장") |
+| Deadlock 자동 저장 | `ps -L`, `top -H`, `py-spy dump` | `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, `py-spy dump`(`sudo -n py-spy dump --pid PID --native`) | `py-spy`는 root 권한이 필요한데 관제는 `agent` 계정으로 돈다. 처음에는 명령만 안내했고, 2026-12-23에 `py-spy dump`만 `sudo`로 root 실행을 허용했다(아래 "스택 자동 저장") |
 | 종료 | 마지막 로그 20줄과 종료 코드 저장 | 마지막 로그 20줄만 저장 | 종료 코드는 앱을 실행한 셸만 알 수 있다 |
 
 **구현과 검증**
@@ -65,23 +65,21 @@
 
 **스택 자동 저장**
 
-같은 `agent` 계정으로 도는 앱이라도, 커널 설정 `ptrace_scope=1`에서는 자기가 띄운 자식 프로세스가 아니면 ptrace로 붙을 수 없다. 그래서 `agent`로 `py-spy dump`를 실행하면 `Permission Denied`가 난다. 이 설정은 호스트 커널 전체에 걸리므로 낮추지 않고, root로 실행할 명령을 하나로 좁혔다.
+같은 `agent` 계정으로 도는 앱이라도, 커널 설정 `ptrace_scope=1`에서는 자기가 띄운 자식 프로세스가 아니면 ptrace로 붙을 수 없다. 그래서 `agent`로 `py-spy dump`를 실행하면 `Permission Denied`가 난다. 이 설정은 호스트 커널 전체에 걸리므로 낮추지 않고, `sudo`로 `py-spy dump` 한 명령만 root로 실행하게 했다.
 
 | 구성 | 내용 |
 |---|---|
-| [`bin/app-stack`](../bin/app-stack) | 숫자 PID 하나만 받고, 그 PID가 `agent-leak-app`일 때만 `py-spy dump --pid PID --native`를 실행한다. 옵션은 바꿀 수 없다 |
-| 설치(`Dockerfile`) | root 소유 755로 `/usr/local/bin/app-stack`에 둔다. `agent`가 고칠 수 있는 `bin/`의 복사본은 지운다 |
-| `/etc/sudoers.d/agent-stack` | `agent ALL=(root) NOPASSWD: /usr/local/bin/app-stack` 한 줄. 빌드 중 `visudo -c`로 문법을 검사한다 |
-| `monitor.sh` | `HANG` 경보 때 `timeout 30 sudo -n /usr/local/bin/app-stack "$pid"`. 실패하면 직접 받는 명령을 안내한다 |
+| `/etc/sudoers.d/agent-stack`(`Dockerfile`) | `agent ALL=(root) NOPASSWD: /usr/local/bin/py-spy dump --pid * --native` 한 줄. 빌드 중 `visudo -c`로 문법을 검사한다 |
+| `monitor.sh` | `HANG` 경보 때 `timeout 30 sudo -n /usr/local/bin/py-spy dump --pid "$pid" --native`. PID는 `monitor.sh`가 찾은 앱의 번호를 그대로 넘긴다. 실패하면 직접 받는 명령을 안내한다 |
 
-2026-12-23에 Deadlock 조건으로 1회 확인했다([alert_deadlock_stack](../evidence/alert_deadlock_stack)). 마지막 `BLOCKED`(16:39:08.6) 뒤 11.4초에 `HANG`이 켜졌고, 같은 초에 `hang_snapshot.txt`의 `### stack` 부분에 세 스레드의 스택(`os_pbl.py:693`, `:712`, `:725`)이 저장되었다. 다음 시도는 `agent` 계정에서 모두 거절되었다.
+처음에는 PID가 숫자인지, `agent-leak-app`인지 확인하는 감싸기 스크립트를 두었다. 하지만 PID는 `monitor.sh`가 직접 찾은 값이고, 이 컨테이너는 혼자 쓰는 실험 환경이라(사용자는 `docker exec -u root`로 언제든 root가 될 수 있다) 검사로 막을 대상이 없어 sudoers 한 줄로 줄였다.
+
+2026-12-23에 Deadlock 조건으로 1회 확인했다([alert_deadlock_stack](../evidence/alert_deadlock_stack)). 마지막 `BLOCKED`(16:55:02.3) 뒤 11.7초에 `HANG`이 켜졌고, 같은 초에 `hang_snapshot.txt`의 `### stack` 부분에 세 스레드의 스택(`os_pbl.py:693`, `:712`, `:725`)이 저장되었다. 허용한 형태가 아닌 다음 시도는 `agent` 계정에서 거절되었다.
 
 | 시도 | 결과 |
 |---|---|
-| `sudo -n app-stack`(인자 없음), `abc`, `"1;id"`, `1 --native` | 거절(사용법 오류, 종료 코드 2) |
-| `sudo -n app-stack 1`(앱이 아닌 PID) | 거절(종료 코드 3) |
-| `sudo -n py-spy ...`, `sudo -n bash -c id` | 거절(허용되지 않은 명령) |
-| `/usr/local/bin/app-stack` 수정 | 불가(root 소유) |
+| `sudo -n py-spy record -o 파일 ...`(파일을 쓰는 하위 명령) | 거절(허용되지 않은 형태) |
+| `sudo -n id`, `sudo -n bash -c id` | 거절(허용되지 않은 명령) |
 
 ## 4.2 심각도 기준과 예방책
 
