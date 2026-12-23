@@ -1,0 +1,64 @@
+### 2026-12-23 16:39:20 HANG snapshot PID=1536
+### ps -L
+    PID     TID STAT     TIME WCHAN                COMMAND
+   1536    1536 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+   1536    1980 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+   1536    1981 SNl+ 00:00:00 futex_wait_queue     agent-leak-app
+### ctxt
+/proc/1536/task/1536/status:voluntary_ctxt_switches:	13
+/proc/1536/task/1536/status:nonvoluntary_ctxt_switches:	0
+/proc/1536/task/1980/status:voluntary_ctxt_switches:	16
+/proc/1536/task/1980/status:nonvoluntary_ctxt_switches:	0
+/proc/1536/task/1981/status:voluntary_ctxt_switches:	21
+/proc/1536/task/1981/status:nonvoluntary_ctxt_switches:	0
+### top -H
+top - 16:39:20 up  7:08,  0 users,  load average: 0.73, 0.72, 0.67
+Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  1.7 us,  0.8 sy,  0.0 ni, 97.3 id,  0.0 wa,  0.0 hi,  0.2 si,  0.0 st
+MiB Mem :  64169.4 total,  57137.2 free,   5473.9 used,   1558.3 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.  57956.5 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1536 agent     30  10  170596  14248   5856 S   0.0   0.0   0:00.07 agent-l+
+   1980 agent     30  10  170596  14248   5856 S   0.0   0.0   0:00.00 agent-l+
+   1981 agent     30  10  170596  14248   5856 S   0.0   0.0   0:00.00 agent-l+
+### app log (last 5)
+2026-12-23 16:39:06,634 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
+2026-12-23 16:39:08,645 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+2026-12-23 16:39:08,645 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+2026-12-23 16:39:08,645 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-23 16:39:08,646 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+### stack (sudo -n /usr/local/bin/app-stack 1536)
+Process 1536: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 1536 (idle): "MainThread"
+    0x779ebc7fb037 (libc.so.6)
+    0x779ebc806b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    trigger_deadlock (os_pbl.py:725)
+    run_scenario (os_pbl.py:762)
+    <module> (os_pbl.py:845)
+    0x779ebc793d90 (libc.so.6)
+Thread 1980 (idle): "Worker-Thread-1"
+    0x779ebc7fb037 (libc.so.6)
+    0x779ebc806b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_1_logic (os_pbl.py:693)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x779ebc7fe9e3 (libc.so.6)
+    clone (libc.so.6)
+Thread 1981 (idle): "Worker-Thread-2"
+    0x779ebc7fb037 (libc.so.6)
+    0x779ebc806b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    thread_2_logic (os_pbl.py:712)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x779ebc7fe9e3 (libc.so.6)
+    clone (libc.so.6)

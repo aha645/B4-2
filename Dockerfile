@@ -24,12 +24,13 @@ ENV LANG=C.UTF-8
 #     iproute2                   ss (포트 상태 확인)
 #     tzdata                     시간대 정보
 #     python3-pip                py-spy 설치용(아래)
+#     sudo                       agent 가 스택 추적 명령(app-stack) 하나만 root 로 실행하게 한다(아래)
 #   pip3 install py-spy         멈춘 파이썬 프로세스의 스레드별 스택을 읽는 도구(Deadlock 진단)
 #   rm -rf /var/lib/apt/lists/*  설치 후 필요 없는 목록을 지워 이미지 용량을 줄인다
 #   ln -sf ... /etc/localtime    시간대를 한국으로 맞춘다(로그 시각의 기준)
 #   echo ... > /etc/timezone     시간대 이름을 기록한다
 RUN apt-get update \
- && apt-get install -y --no-install-recommends procps psmisc iproute2 tzdata python3-pip \
+ && apt-get install -y --no-install-recommends procps psmisc iproute2 tzdata python3-pip sudo \
  && pip3 install --no-cache-dir py-spy==0.4.4 \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime \
@@ -64,10 +65,19 @@ COPY bin/ $AGENT_HOME/bin/
 #   chmod 600    소유자만 읽고 쓸 수 있다(키 파일)
 #   chmod 755    소유자는 모두, 나머지는 읽기와 실행만 가능(실행 파일)
 #   chown -R     폴더 안까지 모두 소유자를 agent 로 바꾼다
+#   install      app-stack 을 root 소유(755)로 /usr/local/bin 에 둔다. agent 소유인 bin/ 에 두면
+#                agent 가 내용을 고쳐 root 로 아무 명령이나 실행할 수 있으므로 복사본은 지운다
+#   sudoers.d    agent 가 비밀번호 없이 app-stack 만 root 로 실행하도록 허용한다.
+#                440(읽기 전용)이어야 sudo 가 읽고, visudo -c 로 문법을 검사해 틀리면 빌드를 멈춘다
 RUN mkdir -p "$AGENT_UPLOAD_DIR" "$AGENT_KEY_PATH" "$AGENT_LOG_DIR" /evidence \
  && printf 'agent_api_key_test' > "$AGENT_KEY_PATH/secret.key" \
  && chmod 600 "$AGENT_KEY_PATH/secret.key" \
  && chmod 755 "$AGENT_HOME/agent-leak-app" "$AGENT_HOME"/bin/*.sh \
+ && install -o root -g root -m 755 "$AGENT_HOME/bin/app-stack" /usr/local/bin/app-stack \
+ && rm "$AGENT_HOME/bin/app-stack" \
+ && echo 'agent ALL=(root) NOPASSWD: /usr/local/bin/app-stack' > /etc/sudoers.d/agent-stack \
+ && chmod 440 /etc/sudoers.d/agent-stack \
+ && visudo -cf /etc/sudoers.d/agent-stack \
  && chown -R agent:agent "$AGENT_HOME" "$AGENT_LOG_DIR" /evidence
 
 # USER: 여기부터, 그리고 컨테이너 안에서 실행할 명령의 기본 계정.

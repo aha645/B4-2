@@ -31,7 +31,7 @@
 | CPU 측정 | `/proc/PID/stat`을 0.1초마다 읽기 | `/proc/PID/task/*/schedstat`을 0.1초마다 읽기 | `stat`은 0.01초 단위라 0.1초 구간에서는 약 10% 단위로 거칠다. `schedstat`은 나노초 단위다 |
 | CPU 판정 | 최댓값 **또는** `Current Load` ≥ 45% | `LOAD`가 있으면 `LOAD`만, 없을 때만 `CPU_MAX`. 시작 후 5초는 판정하지 않음 | 처음 계획대로 하자 메모리 정리 순간과 앱 시작 직후에 오탐이 났다(아래 검증) |
 | CPU 주의 | 3회 연속 상승 | 넣지 않음 | 판정이 복잡해지는 데 비해 이번 검증에서는 45% 경고만으로 종료 6.4초 전에 알렸다 |
-| Deadlock 자동 저장 | `ps -L`, `top -H`, `py-spy dump` | `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분. 스택을 받는 명령은 파일 끝에 안내 | `py-spy`는 root 권한이 필요한데 관제는 `agent` 계정으로 돈다 |
+| Deadlock 자동 저장 | `ps -L`, `top -H`, `py-spy dump` | `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, `py-spy dump`(`sudo -n app-stack PID`) | `py-spy`는 root 권한이 필요한데 관제는 `agent` 계정으로 돈다. 처음에는 명령만 안내했고, 2026-12-23에 PID 하나만 받는 [`app-stack`](../bin/app-stack)만 `sudo`로 root 실행을 허용했다(아래 "스택 자동 저장") |
 | 종료 | 마지막 로그 20줄과 종료 코드 저장 | 마지막 로그 20줄만 저장 | 종료 코드는 앱을 실행한 셸만 알 수 있다 |
 
 **구현과 검증**
@@ -43,7 +43,7 @@
 | `MEM_HIGH` | RSS ≥ 앱의 `MEMORY_LIMIT` × 80%. 한도는 앱의 환경변수(`/proc/PID/environ`)에서 읽으므로 관제 터미널에서 따로 정하지 않아도 된다 |
 | `MEM_GROWTH` | 최근 5회 측정 동안 RSS가 한 번도 줄지 않았고 초당 1MB 넘게 늘었다 |
 | `CPU_HIGH` | 앱 로그의 `Current Load`(`LOAD`) ≥ 45%. `LOAD`가 없을 때만 `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간)로 판정한다. 관제 시작 후 5초(`WARMUP_SEC`)는 판정하지 않는다 |
-| `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분을 `hang_snapshot.txt`에 저장 |
+| `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, 스레드 스택(`py-spy`)을 `hang_snapshot.txt`에 저장 |
 | `EXIT` | 프로세스가 사라지면 앱 로그의 마지막 줄을 경보에 붙이고, 마지막 20줄을 `exit_last_log.txt`에 저장 |
 
 2026-12-22에 네 조건을 동시에 각각의 컨테이너에서 실행해 확인했다(아래는 CPU 오탐을 줄인 뒤의 최종 실행)([alert_oom](../evidence/alert_oom), [alert_cpu](../evidence/alert_cpu), [alert_deadlock](../evidence/alert_deadlock), [alert_healthy](../evidence/alert_healthy)). 각 1회다.
@@ -61,7 +61,27 @@
 - 반대로 CpuWorker가 없는 상태에서 다른 작업이 CPU를 오래 쓰면, `LOAD`가 남아 있는 한 `CPU_HIGH`로는 잡지 못한다. 그런 경우는 평균값 `CPU`를 함께 본다.
 - 0.1초 측정 때문에 관제 자체가 초당 약 40번 명령을 실행한다. 이 값은 `SYS_CPU`에 포함된다.
 - 종료 코드는 앱을 실행한 셸만 알 수 있다. `ALERT:EXIT`에는 앱 로그의 마지막 줄만 붙이고, 종료 코드는 앱 터미널의 `exit_code=`로 확인한다.
-- 스택(`py-spy`)은 root 권한이 필요해 자동 저장에 넣지 못했다. `hang_snapshot.txt` 끝에 받는 명령을 적어 둔다.
+- 위 검증 때는 스택(`py-spy`)을 자동 저장하지 못하고 받는 명령만 적어 두었다. 아래처럼 보완했다.
+
+**스택 자동 저장**
+
+같은 `agent` 계정으로 도는 앱이라도, 커널 설정 `ptrace_scope=1`에서는 자기가 띄운 자식 프로세스가 아니면 ptrace로 붙을 수 없다. 그래서 `agent`로 `py-spy dump`를 실행하면 `Permission Denied`가 난다. 이 설정은 호스트 커널 전체에 걸리므로 낮추지 않고, root로 실행할 명령을 하나로 좁혔다.
+
+| 구성 | 내용 |
+|---|---|
+| [`bin/app-stack`](../bin/app-stack) | 숫자 PID 하나만 받고, 그 PID가 `agent-leak-app`일 때만 `py-spy dump --pid PID --native`를 실행한다. 옵션은 바꿀 수 없다 |
+| 설치(`Dockerfile`) | root 소유 755로 `/usr/local/bin/app-stack`에 둔다. `agent`가 고칠 수 있는 `bin/`의 복사본은 지운다 |
+| `/etc/sudoers.d/agent-stack` | `agent ALL=(root) NOPASSWD: /usr/local/bin/app-stack` 한 줄. 빌드 중 `visudo -c`로 문법을 검사한다 |
+| `monitor.sh` | `HANG` 경보 때 `timeout 30 sudo -n /usr/local/bin/app-stack "$pid"`. 실패하면 직접 받는 명령을 안내한다 |
+
+2026-12-23에 Deadlock 조건으로 1회 확인했다([alert_deadlock_stack](../evidence/alert_deadlock_stack)). 마지막 `BLOCKED`(16:39:08.6) 뒤 11.4초에 `HANG`이 켜졌고, 같은 초에 `hang_snapshot.txt`의 `### stack` 부분에 세 스레드의 스택(`os_pbl.py:693`, `:712`, `:725`)이 저장되었다. 다음 시도는 `agent` 계정에서 모두 거절되었다.
+
+| 시도 | 결과 |
+|---|---|
+| `sudo -n app-stack`(인자 없음), `abc`, `"1;id"`, `1 --native` | 거절(사용법 오류, 종료 코드 2) |
+| `sudo -n app-stack 1`(앱이 아닌 PID) | 거절(종료 코드 3) |
+| `sudo -n py-spy ...`, `sudo -n bash -c id` | 거절(허용되지 않은 명령) |
+| `/usr/local/bin/app-stack` 수정 | 불가(root 소유) |
 
 ## 4.2 심각도 기준과 예방책
 
@@ -86,7 +106,7 @@
 | **OutOfMemory** | 약 33초마다 중단 | 즉시(`NOT RUNNING`) | 재시작해도 같은 시간에 재발(3회 중 3회) | SIGKILL이라 정리할 기회가 없다 | **S1** |
 | **CPU 과점유** | 약 35초마다 중단 | 즉시 | 재시작해도 재발 | SIGTERM이라 정리할 기회가 있다 | **S2** |
 
-Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체를 모른다"** 는 점이다. OutOfMemory과 CPU는 프로세스가 사라져 누구나 알아차리지만, Deadlock은 감시 도구에 정상처럼 보인 채 서비스가 무기한 멈춘다.
+Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체를 모른다"** 는 점이다. OutOfMemory와 CPU는 프로세스가 사라져 누구나 알아차리지만, Deadlock은 감시 도구에 정상처럼 보인 채 서비스가 무기한 멈춘다.
 
 ### 예방책
 
@@ -106,13 +126,13 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 | 512 / 100 / true | CpuWorker만 실행. Worker-Thread 로그 0줄 | 39.5초 | 143 |
 | 512 / 50 / true | Deadlock([리포트 3](../README.md#리포트-3-deadlock)) | 약 7초에 멈춤 | - |
 
-이 앱은 한 번에 장애 하나만 드러낸다. **OutOfMemory이 CPU를, CPU가 Deadlock을 가린다.** 따라서 하나를 고치면 다음 장애가 나타날 수 있고, 하나를 고칠 때마다 다시 재현해 봐야 한다.
+이 앱은 한 번에 장애 하나만 드러낸다. **OutOfMemory가 CPU를, CPU가 Deadlock을 가린다.** 따라서 하나를 고치면 다음 장애가 나타날 수 있고, 하나를 고칠 때마다 다시 재현해 봐야 한다.
 
 **대응 순서**
 
 | 순서 | 할 일 | 근거 |
 |---|---|---|
-| 1 | **증거 보존.** 살아 있는 Deadlock 프로세스의 `ps -L`, `ctxt`, `py-spy dump`를 먼저 저장하고, 앱 로그를 복사한다 | 스택은 프로세스가 살아 있을 때만 얻을 수 있다. 앱 로그는 다음 실행의 `rm -f`로 지워진다. 저장에 10초면 충분하다 |
+| 1 | **증거 보존.** 살아 있는 Deadlock 프로세스의 `ps -L`, `ctxt`, `py-spy dump`를 먼저 저장하고(`HANG` 경보가 켜지면 `hang_snapshot.txt`에 자동 저장), 앱 로그를 복사한다 | 스택은 프로세스가 살아 있을 때만 얻을 수 있다. 앱 로그는 다음 실행의 `rm -f`로 지워진다. 저장에 10초면 충분하다 |
 | 2 | **확산 차단.** 메모리를 먼저 본다 | 메모리는 모든 프로세스가 함께 쓰는 자원이다. 이 앱은 MemoryGuard가 막지만, 그렇지 않으면 커널 OutOfMemory Killer가 무관한 프로세스를 죽일 수 있다. CPU는 `nice=10`이라 다른 프로세스에 양보한다 |
 | 3 | **서비스 복구.** 세 설정을 모두 기준값(512 / 50 / false)으로 바꿔 재시작한다 | 복구는 한 번에 한다. 이 조건에서 600초 이상 생존을 확인했다 |
 | 4 | **원인 확인.** 변수를 하나씩 되돌려 재현한다(OutOfMemory → CPU → Deadlock) | 원인 확인은 하나씩 한다. 앱이 이 순서로 장애를 가리므로 앞의 것부터 확인해야 뒤의 것이 보인다 |
@@ -132,12 +152,12 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 | 앱 출력을 파이프로 저장했다 | 강제 종료 시 버퍼가 사라져 `SELF-TERMINATED`, `WATCHDOG` 문구가 빠졌다 | 첫 실험에서 "종료 문구가 기록되는지"부터 확인한다. 처음부터 `script`로 저장한다 |
 | 2초 평균만 봤다 | 로그는 50%인데 관제는 2.5%여서, 측정 방법을 바꿔 다시 쟀다 | 현상의 주기(약 3.1초)와 길이(0.1초)를 먼저 확인하고, 측정 간격을 그보다 짧게 잡는다. 평균과 최댓값을 함께 수집한다 |
 | 관제를 앱보다 늦게 켰다 | OutOfMemory·CPU는 30초 만에 끝나 앞부분을 놓쳤다 | 관제가 앱을 기다리게 했다(`monitor.sh`의 대기 기능). 관제를 먼저 켜는 것을 절차에 넣었다 |
-| Deadlock 본 실험에서 스택을 받지 않았다 | 열흘 뒤 다시 재현해 받았고, 그래서 PID가 본 실험과 다르다 | 멈춘 프로세스를 만나면 **종료하기 전에 스택부터** 저장하는 것을 체크리스트 첫 줄에 둔다 |
+| Deadlock 본 실험에서 스택을 받지 않았다 | 열흘 뒤 다시 재현해 받았고, 그래서 PID가 본 실험과 다르다 | 멈춘 프로세스를 만나면 **종료하기 전에 스택부터** 저장하는 것을 체크리스트 첫 줄에 둔다. 이후 `HANG` 경보가 스택까지 자동으로 저장하게 했다 |
 | 반복 실험 스크립트를 지우고 수동 절차만 남겼다 | 본문 수치를 만든 스크립트가 이전 커밋에만 있고, 수동 실행에는 `result.txt`(생존 시간, 종료 코드)가 없다 | 수집 스크립트를 저장소에 남기고, 수동 절차와 같은 명령을 쓰게 한다 |
 
 **자동화 보완안**
 - `collect.sh <시나리오> <횟수>` 하나로 관제 시작 → 앱 실행 → 종료 코드·생존 시간을 `result.txt`에 기록 → 다음 회차를 반복한다.
-- `monitor.sh`의 `HANG` 경보는 이미 `ps -L`, `ctxt`, `top -H`를 자동 저장한다([4.1](#41-관제-개선-제안)). 수집 스크립트는 여기에 root 권한의 `py-spy dump`와 종료까지 이어서 하게 한다. 사람이 타이밍을 맞출 필요가 없다.
+- `monitor.sh`의 `HANG` 경보는 이미 `ps -L`, `ctxt`, `top -H`, `py-spy` 스택을 자동 저장한다([4.1](#41-관제-개선-제안)). 수집 스크립트는 여기에 앱 종료와 결과 정리까지 이어서 하게 한다. 사람이 타이밍을 맞출 필요가 없다.
 - 끝나면 회차별 생존 시간과 종료 코드를 표로 출력해, 2부의 비교표를 손으로 옮기지 않게 한다.
 
 **문서화 개선**

@@ -1,7 +1,7 @@
 # B4-2 시스템 장애 분석 리포트
 
 제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OutOfMemory, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
-수치와 로그는 2026-12-12에 컨테이너에서 직접 얻은 것이며(Deadlock 스택 추적과 동시 장애 실험만 2026-12-22), 원본은 [evidence/](evidence/)에 있다.
+수치와 로그는 2026-12-12에 컨테이너에서 직접 얻은 것이며(Deadlock 스택 추적과 동시 장애 실험은 2026-12-22, 경보 때 스택 자동 저장 검증은 2026-12-23), 원본은 [evidence/](evidence/)에 있다.
 
 | 읽는 목적 | 위치 |
 |---|---|
@@ -207,7 +207,7 @@ time script -qefc ./agent-leak-app /evidence/my_deadlock/app.log; echo "exit_cod
 ✅ **확인**
 - [앱] `Status: BLOCKED`가 **두 줄** 나온 뒤 아무것도 나오지 않는다
 - [관제] `CPU:0.0%`가 이어지고 `LOG_IDLE`만 계속 커진다
-- [관제] 멈추고 약 12초 뒤 `ALERT:HANG`과 `SNAPSHOT saved /evidence/my_deadlock/hang_snapshot.txt`가 나온다. 아래 ④를 하지 않아도 멈춘 상태가 자동으로 저장된다
+- [관제] 멈추고 약 12초 뒤 `ALERT:HANG`과 `SNAPSHOT saved /evidence/my_deadlock/hang_snapshot.txt`가 나온다. 아래 ④, ⑤를 하지 않아도 멈춘 상태와 스레드 스택이 자동으로 저장된다
 
 **④ [확인]** 멈춘 상태를 저장한다. 10초 정도 걸린다.
 
@@ -234,7 +234,7 @@ PID=$(pgrep -n -x agent-leak-app)
 
 ✅ **확인:** 프로세스가 있고, 스레드 3개가 모두 `futex_wait`이며, `ctxt` 값이 10초 전과 같다.
 
-**⑤ [Mac]** 스레드별 스택을 저장한다. Mac에서 **새 터미널 창**을 열고 `B4-2` 폴더에서 실행한다.
+**⑤ [Mac]** 스레드별 스택을 저장한다. `HANG` 경보가 이미 `hang_snapshot.txt`의 `### stack` 부분에 같은 스택을 저장했으므로, 이 단계는 직접 한 번 더 받아 비교해 보는 용도다. Mac에서 **새 터미널 창**을 열고 `B4-2` 폴더에서 실행한다.
 
 ```bash
 # py-spy 로 멈춘 파이썬 스레드가 지금 어느 함수, 몇 번째 줄에 있는지 읽는다
@@ -644,6 +644,7 @@ Thread 19 (idle): "Worker-Thread-2"
 - 두 워커가 모두 **락을 얻는 함수(`PyThread_acquire_lock_timed`) 안에서** 멈춰 있다. 로그의 `WAITING for … (Status: BLOCKED)`가 실제로 락 획득 대기라는 직접 증거다.
 - 메인 스레드는 `join`, 즉 워커가 끝나기를 기다린다. 워커가 끝나지 않으므로 메인도 영원히 기다린다.
 - 8초 간격의 두 번째 덤프에서도 세 스레드의 위치가 같았고, 모두 `ps -L`의 `futex_wait_queue`에 있었다.
+- 경보 때 스택을 자동으로 저장하게 바꾼 뒤(2026-12-23) 다시 재현했을 때도, `HANG` 경보의 [hang_snapshot.txt](evidence/alert_deadlock_stack/hang_snapshot.txt)에 세 스레드가 같은 위치(`os_pbl.py:693`, `:712`, `:725`)로 기록되었다(PID 1536).
 - 스택은 실행 중인 프로세스의 메모리를 읽은 것이다. 바이너리를 수정하거나 디컴파일하지 않았다. 커널 스택(`/proc/PID/task/*/stack`)은 컨테이너 안의 root로도 권한이 없어 읽지 못했다.
 
 > 180초 동안 RSS는 17.9MB에서 10.8MB로 줄었다. 앱이 동작한 것이 아니다. `top`의 SHR(파일에서 읽어 온 공유 메모리)이 줄어든 만큼 RES도 줄었으므로, 쓰지 않는 페이지를 커널이 회수한 것으로 보인다.
@@ -699,7 +700,7 @@ Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thre
 **근본 해결 제안**
 - 모든 스레드가 **같은 순서(A → B)로** 락을 잡게 한다. 순환 대기가 원천적으로 사라지는 가장 간단한 방법이다.
 - 락에 제한 시간을 두고(`lock.acquire(timeout=5)`) 실패하면 가진 락을 놓고 재시도한다.
-- 프로세스는 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 `ctxt`가 함께 10초 넘게 멈추면 알리는 `HANG` 경보를 넣었다([4.1 구현과 검증](docs/operations.md#41-관제-개선-제안)). 경보가 울리면 스레드 상태를 `hang_snapshot.txt`에 자동으로 저장하고, 스택은 root 권한으로 `py-spy`를 직접 실행해 얻는다.
+- 프로세스는 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 `ctxt`가 함께 10초 넘게 멈추면 알리는 `HANG` 경보를 넣었다([4.1 구현과 검증](docs/operations.md#41-관제-개선-제안)). 경보가 울리면 스레드 상태와 `py-spy` 스택을 `hang_snapshot.txt`에 자동으로 저장한다. 스택은 root 권한이 필요해, `sudo`로 허용한 `app-stack` 한 명령만 root로 실행한다(관제 자체는 `agent` 계정).
 
 ---
 
