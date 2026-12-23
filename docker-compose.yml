@@ -22,7 +22,7 @@ services:
 
     # 장애를 일부러 일으키는 앱이므로 호스트로 번지지 않게 상한을 둔다.
     # mem_limit 은 MEMORY_LIMIT 최대값(512MB)보다 크게 잡아야 한다. 작으면 앱의 MemoryGuard 보다
-    # 커널의 OOM Killer 가 먼저 동작해 관찰하려는 현상이 바뀐다.
+    # 커널의 OutOfMemory Killer 가 먼저 동작해 관찰하려는 현상이 바뀐다.
     mem_limit: 1g                 # 물리 메모리 최대 1GB
     cpus: 2                       # CPU 최대 코어 2개 분량
 

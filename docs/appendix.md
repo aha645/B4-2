@@ -63,7 +63,7 @@
 
 | 테스트 | 결과 | 기록 |
 |---|---|---|
-| OOM | 32.6초, 종료 코드 137 | [manual_oom](../evidence/manual_oom) |
+| OutOfMemory | 32.6초, 종료 코드 137 | [manual_oom](../evidence/manual_oom) |
 | CPU 과점유 | 30.3초, 36.5초(2회), 종료 코드 143 | [manual_cpu_run1](../evidence/manual_cpu_run1), [manual_cpu](../evidence/manual_cpu) |
 | Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](../evidence/manual_deadlock) |
 | 정상(After) | 153초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](../evidence/manual_healthy) |

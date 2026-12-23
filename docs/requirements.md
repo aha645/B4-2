@@ -12,8 +12,8 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 1 | OOM 재현 증거(메모리 증가, 종료 로그, 시각) | [리포트 1](../README.md#리포트-1-oom) 2절, [2단계](../README.md#2단계-oom-테스트) | `grep -E "Heap: (250\|275)MB\|MemoryGuard" evidence/oom_256_run1/app.log` | Heap 250 → 275MB 뒤 18:28:38에 `Memory limit exceeded (275MB >= 256MB)`, `Self-terminating process 13176` |
-| 2 | OOM Before & After(변수 변경, 생존 시간) | [2부 요약표](../README.md#2부-분석-리포트), 리포트 1 4절, [5단계](../README.md#5단계-정상-조건-테스트) | `grep -h -E "survived\|exit_code" evidence/oom_256_run1/result.txt evidence/healthy/result.txt` | Before `survived_sec=32.7`, `exit_code=137` / After `survived_sec=599.7`(관찰 종료) |
+| 1 | OutOfMemory 재현 증거(메모리 증가, 종료 로그, 시각) | [리포트 1](../README.md#리포트-1-outofmemory) 2절, [2단계](../README.md#2단계-outofmemory-테스트) | `grep -E "Heap: (250\|275)MB\|MemoryGuard" evidence/oom_256_run1/app.log` | Heap 250 → 275MB 뒤 18:28:38에 `Memory limit exceeded (275MB >= 256MB)`, `Self-terminating process 13176` |
+| 2 | OutOfMemory Before & After(변수 변경, 생존 시간) | [2부 요약표](../README.md#2부-분석-리포트), 리포트 1 4절, [5단계](../README.md#5단계-정상-조건-테스트) | `grep -h -E "survived\|exit_code" evidence/oom_256_run1/result.txt evidence/healthy/result.txt` | Before `survived_sec=32.7`, `exit_code=137` / After `survived_sec=599.7`(관찰 종료) |
 | 3 | CPU 재현 증거(PID, 종료 패턴, 임계치 로그) | [리포트 2](../README.md#리포트-2-cpu-과점유) 2절, [3단계](../README.md#3단계-cpu-과점유-테스트) | `grep "PID:17768 NOT" evidence/cpu_100_run1/monitor.log; grep -E "Violated\|WATCHDOG" evidence/cpu_100_run1/app.log` | `PID:17768 NOT RUNNING`(18:32:35), `CPU Threshold Violated! (53.11%)`, `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)` |
 | 4 | CPU Before & After | 2부 요약표, 리포트 2 4절 | `grep -h -E "survived\|exit_code" evidence/cpu_100_run*/result.txt` | 3회 `33.6 / 36.6 / 36.7`초, 모두 `exit_code=143`. After는 2번의 `599.7`초 |
 | 5 | Deadlock 재현 증거(PID, 멈춤 로그, 전환 횟수 고정) | [리포트 3](../README.md#리포트-3-deadlock) 2절 ①~⑤, [4단계](../README.md#4단계-deadlock-테스트) | `grep ctxt evidence/deadlock_run1/snapshot.txt` | 18:37:21과 18:37:31의 두 번 모두 TID 20596 / 20745 / 20746의 값이 `13 / 3 / 7`로 같다 |
@@ -42,8 +42,8 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](operations.md#41-관제-개선-제안), [`bin/monitor.sh`](../bin/monitor.sh) | `grep -h -E "ALERT\|SNAPSHOT" evidence/alert_*/monitor.log` | OOM은 `MEM_GROWTH`·`MEM_HIGH`, CPU는 `CPU_HIGH`, Deadlock은 `HANG`과 `SNAPSHOT saved`, 세 장애 모두 끝에 `EXIT`. 정상 조건에는 `HANG`이 없다 |
-| 17 | 심각도 선정과 예방 기준 | [4.2](operations.md#42-심각도-기준과-예방책) | 읽기 | 심각도 기준, 세 장애의 등급(Deadlock S1, OOM S1, CPU S2), 예방책이 각각 다른 표 |
+| 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](operations.md#41-관제-개선-제안), [`bin/monitor.sh`](../bin/monitor.sh) | `grep -h -E "ALERT\|SNAPSHOT" evidence/alert_*/monitor.log` | OutOfMemory은 `MEM_GROWTH`·`MEM_HIGH`, CPU는 `CPU_HIGH`, Deadlock은 `HANG`과 `SNAPSHOT saved`, 세 장애 모두 끝에 `EXIT`. 정상 조건에는 `HANG`이 없다 |
+| 17 | 심각도 선정과 예방 기준 | [4.2](operations.md#42-심각도-기준과-예방책) | 읽기 | 심각도 기준, 세 장애의 등급(Deadlock S1, OutOfMemory S1, CPU S2), 예방책이 각각 다른 표 |
 | 18 | 동시 장애의 우선순위와 절차 | [4.3](operations.md#43-동시-장애의-우선순위와-대응-순서) | `grep -h note evidence/combined*/result.txt` | 나쁜 조건을 함께 줘도 장애가 하나만 드러난다. 4.3에 5단계 대응 순서 표 |
 | 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본 해결 제안", 3부 Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도 |
 | 20 | 회고와 자동화·문서화 개선 | [4.4](operations.md#44-회고) | 읽기 | 겪은 문제, 결과, 다음에는 할 일 표. 자동화 보완안과 문서화 개선은 따로 정리 |

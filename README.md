@@ -1,13 +1,13 @@
 # B4-2 시스템 장애 분석 리포트
 
-제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OOM, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
+제공 앱 `agent-leak-app-x86`을 Docker 컨테이너(Ubuntu 22.04)에서 실행해 OutOfMemory, CPU 과점유, Deadlock을 재현하고 원인을 분석한 기록이다.
 수치와 로그는 2026-12-12에 컨테이너에서 직접 얻은 것이며(Deadlock 스택 추적과 동시 장애 실험만 2026-12-22), 원본은 [evidence/](evidence/)에 있다.
 
 | 읽는 목적 | 위치 |
 |---|---|
 | 평가 항목별로 확인하기 | [요구사항과 확인 방법](docs/requirements.md) (20개 항목) |
 | 직접 실행해 보기 | [1부. 순서대로 따라 하기](#1부-순서대로-따라-하기) |
-| 장애 원인과 조치 | [2부. 분석 리포트](#2부-분석-리포트): [OOM](#리포트-1-oom) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock) · [보너스](#보너스-스케줄링-알고리즘-추론) |
+| 장애 원인과 조치 | [2부. 분석 리포트](#2부-분석-리포트): [OutOfMemory](#리포트-1-outofmemory) · [CPU 과점유](#리포트-2-cpu-과점유) · [Deadlock](#리포트-3-deadlock) · [보너스](#보너스-스케줄링-알고리즘-추론) |
 | 질문에 대비하기 | [3부. 핵심 질문과 답변](docs/qna.md) (25문항) |
 | 관제 개선, 심각도, 동시 장애, 회고 | [4부. 운영 개선과 회고](docs/operations.md) |
 | 환경, 기록 파일, 명령어 | [부록](docs/appendix.md) |
@@ -29,7 +29,7 @@
 |---|---|---|
 | [0단계](#0단계-준비) | 내려받기, 컨테이너 실행 | 3분 |
 | [1단계](#1단계-터미널-3개-열기) | 터미널 3개 열기 | 1분 |
-| [2단계](#2단계-oom-테스트) | OOM 테스트 | 1분 |
+| [2단계](#2단계-outofmemory-테스트) | OutOfMemory 테스트 | 1분 |
 | [3단계](#3단계-cpu-과점유-테스트) | CPU 과점유 테스트 | 2분 |
 | [4단계](#4단계-deadlock-테스트) | Deadlock 테스트 | 2분 |
 | [5단계](#5단계-정상-조건-테스트) | 정상 조건 테스트(세 장애의 After) | 3분 |
@@ -92,7 +92,7 @@ docker exec -it agent-leak bash
 
 **관제를 먼저 켜고 앱을 나중에 실행한다.** 앱은 30초 만에 끝나기도 해서, 순서가 바뀌면 기록을 놓친다. `monitor.sh`는 앱이 뜰 때까지 기다려 주므로 서두르지 않아도 된다(최대 120초).
 
-## 2단계. OOM 테스트
+## 2단계. OutOfMemory 테스트
 
 조건: `MEMORY_LIMIT`만 256으로 낮춘다.
 
@@ -302,7 +302,7 @@ tail -n 2 /evidence/my_*/monitor.log
 
 | 테스트 | 바꾼 변수 | Before | After(5단계) |
 |---|---|---|---|
-| OOM | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(137) | 계속 실행 |
+| OutOfMemory | `MEMORY_LIMIT` 256 → 512 | 약 33초에 강제 종료(137) | 계속 실행 |
 | CPU | `CPU_MAX_OCCUPY` 100 → 50 | 27~37초에 Watchdog 종료(143) | 계속 실행 |
 | Deadlock | `MULTI_THREAD_ENABLE` true → false | 약 7초에 멈춤 | 계속 실행 |
 
@@ -337,7 +337,7 @@ docker-compose down
 
 | 장애 | 바꾼 변수 | Before 생존 시간 | After 생존 시간(기준 조건) | 대표 실행 PID | GitHub Issue |
 |---|---|---|---|---|---|
-| [OOM](#리포트-1-oom) | `MEMORY_LIMIT` 256 → 512 | 32.7 / 32.5 / 32.7초, 강제 종료(137) | 600초 이상 | 13176 | [#1](https://github.com/aha645/B4-2/issues/1) |
+| [OutOfMemory](#리포트-1-outofmemory) | `MEMORY_LIMIT` 256 → 512 | 32.7 / 32.5 / 32.7초, 강제 종료(137) | 600초 이상 | 13176 | [#1](https://github.com/aha645/B4-2/issues/1) |
 | [CPU 과점유](#리포트-2-cpu-과점유) | `CPU_MAX_OCCUPY` 100 → 50 | 33.6 / 36.6 / 36.7초, Watchdog 종료(143) | 600초 이상 | 17768 | [#2](https://github.com/aha645/B4-2/issues/2) |
 | [Deadlock](#리포트-3-deadlock) | `MULTI_THREAD_ENABLE` true → false | 약 7초에 멈춤(3회 모두), 프로세스는 남음 | 600초 이상 로그 계속 기록 | 20596 | [#3](https://github.com/aha645/B4-2/issues/3) |
 
@@ -347,11 +347,11 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 ---
 
-# 리포트 1. OOM
+# 리포트 1. OutOfMemory
 
 > GitHub Issue: [#1](https://github.com/aha645/B4-2/issues/1)
 
-**[Bug] OOM - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
+**[Bug] OutOfMemory - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
 
 ## 1. Description (현상 설명)
 
@@ -360,7 +360,7 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 ## 2. Evidence & Logs (증거 자료)
 
-**재현 방법:** [2단계](#2단계-oom-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
+**재현 방법:** [2단계](#2단계-outofmemory-테스트)를 따라 한다. 조건은 `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`이다.
 
 **관제 기록** ([monitor.log](evidence/oom_256_run1/monitor.log) 발췌) – PID 13176의 메모리만 늘고 CPU는 0~2%에 머문다.
 
@@ -400,13 +400,13 @@ Killed
 - 따라서 할당한 데이터를 어딘가에서 계속 참조해 해제되지 않는 누수로 추론했다. 소스 코드로 확인한 것은 아니다.
 
 **종료시킨 주체는 커널이 아니라 앱 자신이다**
-- 종료 직전 시스템 메모리 사용률은 1.65%, 컨테이너 상한은 1GB로 여유가 있었다. 커널의 OOM Killer가 나설 상황이 아니다.
+- 종료 직전 시스템 메모리 사용률은 1.65%, 컨테이너 상한은 1GB로 여유가 있었다. 커널의 OutOfMemory Killer가 나설 상황이 아니다.
 - 한도를 확인하고 종료를 알린 로그의 주체가 `MemoryGuard`이며, 한도를 100으로 낮추면 종료도 100MB에서 일어난다.
 - 한도가 256MB인데 275MB에서 종료된 이유는 25MB 단위로 할당한 직후에 검사하기 때문이다(250은 통과, 275는 초과).
 
 **관련 OS 동작 원리**
 - 프로세스의 메모리는 코드, 데이터, 힙, 스택으로 나뉜다. 실행 중 만든 데이터는 힙에 쌓이며, 참조가 남아 있으면 가비지 컬렉터도 회수하지 못한다.
-- 누수를 방치하면 다른 프로세스가 쓸 메모리가 줄고, 커널이 파일 캐시를 비우고 스왑을 쓰면서 시스템 전체가 느려진다. 그래도 부족하면 커널의 OOM Killer가 프로세스를 골라 죽이는데, 그 대상이 누수와 무관한 프로세스일 수도 있다.
+- 누수를 방치하면 다른 프로세스가 쓸 메모리가 줄고, 커널이 파일 캐시를 비우고 스왑을 쓰면서 시스템 전체가 느려진다. 그래도 부족하면 커널의 OutOfMemory Killer가 프로세스를 골라 죽이는데, 그 대상이 누수와 무관한 프로세스일 수도 있다.
 - MemoryGuard는 그 전에 문제의 프로세스만 끝내 피해를 막는 장치다. SIGKILL은 프로세스가 가로챌 수 없어 확실히 종료되지만, 저장이나 정리 작업도 하지 못한다.
 
 ## 4. Workaround & Verification (조치 및 검증)
