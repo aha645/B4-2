@@ -33,7 +33,7 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 12 | 메모리 보호 정책과 강제 종료 이유 | 리포트 1 3절 "종료시킨 주체", "관련 OS 동작 원리", 3부 Q5 | `grep -h MemoryGuard evidence/oom_100/app.log` | 한도를 100으로 낮추면 `(100MB >= 100MB)`에서 종료한다. 커널이 아니라 설정값을 따르는 앱의 장치다 |
+| 12 | 메모리 보호 정책과 강제 종료 이유 | 리포트 1 3절 "MemoryGuard의 보호 정책", "강제 종료하는 이유", 3부 Q5 | `grep -h MemoryGuard evidence/oom_100/app.log` | 한도를 100으로 낮추면 `(100MB >= 100MB)`에서 종료한다. 커널이 아니라 설정값을 따르는 앱의 장치다 |
 | 13 | CPU 보호 정책과 과점유 근거 | 리포트 2 3절 "오류가 아닌 보호 조치였다는 근거", 3부 Q9 | `grep -h Violated evidence/cpu_100_run*/app.log evidence/cpu_51/app.log` | 4회 모두 50%를 넘은 첫 값(`53.11`, `50.46`, `50.69`, `51`%)에서 발동 |
 | 14 | 교착상태 조건 | 리포트 3 3절 "4대 조건" 표, 3부 Q13 | `grep -E "ACQUIRED\|WAITING" evidence/deadlock_run1/app.log` | 두 스레드가 락을 하나씩 잡은 채(`ACQUIRED … Holding`) 상대의 락을 기다린다(`WAITING … BLOCKED`) |
 | 15 | 순환 대기와 스택 추적 | 리포트 3 2절 ⑥, 3절 그림, [4단계](../README.md#4단계-deadlock-테스트) ⑤, [4.1 스택 자동 저장](operations.md#41-관제-개선-제안) | `grep -A3 '"Worker-Thread' evidence/deadlock_stack/stack.txt` | 두 워커가 `os_pbl.py:693`, `:712`의 `PyThread_acquire_lock_timed`(락 획득 대기)에서 멈춰 있다 |
@@ -45,7 +45,7 @@
 | 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](operations.md#41-관제-개선-제안), [`bin/monitor.sh`](../bin/monitor.sh) | `grep -h -E "ALERT\|SNAPSHOT" evidence/alert_*/monitor.log` | OutOfMemory는 `MEM_GROWTH`·`MEM_HIGH`, CPU는 `CPU_HIGH`, Deadlock은 `HANG`과 `SNAPSHOT saved`(스택까지 자동 저장한 `alert_deadlock_stack` 포함), 세 장애 모두 끝에 `EXIT`. 정상 조건에는 `HANG`이 없다 |
 | 17 | 심각도 선정과 예방 기준 | [4.2](operations.md#42-심각도-기준과-예방책) | 읽기 | 심각도 기준, 세 장애의 등급(Deadlock S1, OutOfMemory S1, CPU S2), 예방책이 각각 다른 표 |
 | 18 | 동시 장애의 우선순위와 절차 | [4.3](operations.md#43-동시-장애의-우선순위와-대응-순서) | `grep -h note evidence/combined*/result.txt` | 나쁜 조건을 함께 줘도 장애가 하나만 드러난다. 4.3에 5단계 대응 순서 표 |
-| 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본 해결 제안", 3부 Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도 |
+| 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본 해결 제안"(파이썬 코드 예시), 3부 Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도. `with`로 예외가 나도 락을 놓는 코드와 실행 확인 |
 | 20 | 회고와 자동화·문서화 개선 | [4.4](operations.md#44-회고) | 읽기 | 겪은 문제, 결과, 다음에는 할 일 표. 자동화 보완안과 문서화 개선은 따로 정리 |
 
 앱 자체의 실행 조건 6가지와 그 확인 명령은 [부록](appendix.md#앱-실행-조건-충족)에 있다.

@@ -112,7 +112,7 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 |---|---|---|---|
 | OutOfMemory | `MEMORY_LIMIT` < 256이면 부팅을 거부 | 최대 크기가 정해진 캐시(LRU), 주기적 해제 | RSS 80% 경고, 증가율 감시 |
 | CPU | `CPU_MAX_OCCUPY` > 50이면 부팅을 거부 | 무거운 계산을 나누고 사이에 쉬기, 작업량 제한 | `CPU_HIGH`: 앱 로그의 `Current Load`(없으면 0.1초 최댓값 `CPU_MAX`) 45% 이상, 시작 직후 5초 제외 |
-| Deadlock | `MULTI_THREAD_ENABLE=true` 배포 전 락 순서 검토를 필수로 | 모든 스레드가 같은 순서(A → B)로 락 획득, 획득에 제한 시간 | `HANG`: `LOG_IDLE` + `ctxt` 10초 정체, 경보 시 스레드 상태(`ps -L`, `ctxt`, `top -H`) 자동 저장, 스택은 `py-spy`로 직접 |
+| Deadlock | `MULTI_THREAD_ENABLE=true` 배포 전 락 순서 검토를 필수로 | 모든 스레드가 같은 순서(A → B)로 락 획득, 획득에 제한 시간 | `HANG`: `LOG_IDLE` + `ctxt` 10초 정체, 경보 시 스레드 상태(`ps -L`, `ctxt`, `top -H`)와 `py-spy` 스택 자동 저장 |
 
 ## 4.3 동시 장애의 우선순위와 대응 순서
 
