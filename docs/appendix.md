@@ -56,7 +56,7 @@
 | `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#43-동시-장애의-우선순위와-대응-순서)) |
 | `alert_*` | 경보 기능을 넣은 `monitor.sh`로 네 조건을 실행한 기록. `hang_snapshot.txt`, `exit_last_log.txt`는 경보가 자동으로 저장한 파일(2026-12-22) |
 
-반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
+반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/dd2312b/bin)에서 볼 수 있다.
 그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
 
 `manual_*`의 결과는 다음과 같다.
