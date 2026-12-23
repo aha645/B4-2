@@ -50,7 +50,7 @@ export LC_ALL=C
 APP_NAME="${APP_NAME:-agent-leak-app}"                       # 관찰할 프로세스 이름
 APP_LOG="${AGENT_LOG_DIR:-/var/log/agent-app}/agent_app.log" # 앱이 쓰는 로그 파일
 OUT="${1:-/var/log/agent-app/monitor.log}"                   # 첫째 인자: 기록할 파일
-INTERVAL="${2:-2}"                                           # 둘째 인자: 측정 간격(초)
+INTERVAL="${2:-2}"                                           # 둘째 인자: 기록 간격(초). 이 간격마다 정확히 한 줄을 남긴다
 # 셋째 인자: 스냅샷 폴더. 없으면 기록 파일의 폴더, 기록 파일이 /dev/... 이면 앱 로그 폴더
 if [[ -n ${3:-} ]]; then SNAP_DIR=$3
 elif [[ $OUT == /dev/* ]]; then SNAP_DIR=$(dirname "$APP_LOG")
@@ -204,17 +204,25 @@ prev=$(sample) || exit 1               # 첫 측정값. 다음 측정과의 차�
 last_ctxt=$(ctxt_sum); ctxt_since=$SECONDS   # 문맥 전환 수와, 그 값이 마지막으로 바뀐 시각
 rss_hist=(); t_hist=()                       # MEM_GROWTH 판정용 최근 5회의 RSS(kB)와 시각(초)
 
+# 다음 기록 예정 시각(ns). 시작 시각에서 INTERVAL 의 배수로만 늘린다.
+#   바퀴마다 "지금 + INTERVAL" 로 다시 잡으면, 기록과 경보 판정에 걸린 시간(약 0.1초)이 매번 더해져
+#   인자 2 를 줘도 실제로는 약 2.1초마다 기록된다. 예정 시각을 고정해 두면 늦어진 시간이 쌓이지 않는다.
+next_ns=$(( $(date +%s%N) + INTERVAL_NS ))
+
 while :; do
-    # ── 0.1초씩 나눠 재며 간격(INTERVAL)을 채운다. 구간마다 CPU(%)를 구해 가장 큰 값을 남긴다.
+    # ── 0.1초씩 나눠 재며 예정 시각(next_ns)까지 채운다. 구간마다 CPU(%)를 구해 가장 큰 값을 남긴다.
     #    CPU(%) = 늘어난 실행 시간(ns) / 지난 시간(ns) * 100. 정수 계산이라 10배(0.1% 단위)로 다룬다.
-    t_start=$(date +%s%N); t0=$t_start; n0=$(run_ns); cmax=0; alive=1
+    t0=$(date +%s%N); n0=$(run_ns); cmax=0; alive=1
     while :; do
-        sleep 0.1
+        # 예정 시각까지 남은 시간이 0.15초 이하면 그만큼만 자고 끝낸다(아주 짧은 구간은 CPU 값이 튄다).
+        left=$(( next_ns - t0 ))
+        (( left > 150000000 )) && left=100000000
+        (( left > 0 )) && sleep "0.$(printf '%09d' "$left")"
         [[ -e /proc/$pid ]] || { alive=0; break; }
         t1=$(date +%s%N); n1=$(run_ns)
         (( t1 > t0 && n1 >= n0 )) && { c=$(( (n1 - n0) * 1000 / (t1 - t0) )); (( c > cmax )) && cmax=$c; }
         t0=$t1; n0=$n1
-        (( t1 - t_start >= INTERVAL_NS )) && break
+        (( t1 >= next_ns )) && break
     done
     (( alive )) || break
     cur=$(sample) || break             # 프로세스가 끝났으면 반복을 멈춘다
@@ -276,6 +284,11 @@ while :; do
     [[ $c != "$last_ctxt" ]] && { last_ctxt=$c; ctxt_since=$SECONDS; }
     hang=$(( idle >= HANG_SEC && SECONDS - ctxt_since >= HANG_SEC ))
     alert HANG $hang "LOG_IDLE:${idle}s, no context switch for $(( SECONDS - ctxt_since ))s" && hang_snapshot
+
+    # 다음 예정 시각. 스냅샷 저장처럼 오래 걸려 이미 지난 칸은 건너뛰고 다음 칸에 맞춘다.
+    next_ns=$(( next_ns + INTERVAL_NS ))
+    t1=$(date +%s%N)
+    while (( next_ns <= t1 )); do next_ns=$(( next_ns + INTERVAL_NS )); done
 done
 
 # 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각과 앱 로그의 마지막 줄을 남긴다.
