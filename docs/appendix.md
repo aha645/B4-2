@@ -1,0 +1,85 @@
+# 부록
+
+[← README로 돌아가기](../README.md)
+
+## 폴더 구조
+
+```text
+.
+├── README.md             개요, 1부 따라 하기, 2부 분석 리포트
+├── docs/                 요구사항, 핵심 질문, 운영 개선과 회고, 부록(이 문서), 한계
+├── Dockerfile            이미지를 만드는 방법
+├── docker-compose.yml    컨테이너를 실행하는 설정
+├── app/                  과제 제공 앱 agent-leak-app-x86
+├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록하고, 이상 시 경보(ALERT)와 스냅샷 저장
+├── evidence/             실험별 기록과 그래프(리포트 증거)
+└── runs/                 EVIDENCE_DIR 로 빈 폴더에서 시작할 때의 기록(git 제외, 직접 만든 경우만 있음)
+```
+
+`monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
+
+## 앱 실행 조건 충족
+
+| 요구 조건 | 구성 | 직접 확인(컨테이너 안) | 기대 결과 | 부트 로그 |
+|---|---|---|---|---|
+| root가 아닌 계정 | `agent`(uid 1000) | `id` | `uid=1000(agent)` | `[1/6] Checking User Account [OK]` |
+| 환경변수 | `Dockerfile`의 `ENV`, 나머지 3개는 실행할 때 `export` | `env \| grep ^AGENT_` | `AGENT_HOME`, `AGENT_KEY_PATH`, `AGENT_LOG_DIR`, `AGENT_PORT=15034`, `AGENT_UPLOAD_DIR` 5개 | `[2/6] Verifying Environment Variables [OK]` |
+| `secret.key` | `$AGENT_HOME/api_keys/secret.key` | `ls -l $AGENT_KEY_PATH/secret.key` | `-rw------- 1 agent agent` | `[3/6] Checking Required Files [OK]` |
+| 15034 포트 | 컨테이너 안에서만 사용 | `ss -ltn \| grep 15034` | 앱 실행 전에는 출력 없음, 실행 중에는 `LISTEN … 0.0.0.0:15034` | `[4/6] Checking Port Availability [OK]` |
+| 로그 폴더 쓰기 권한 | `/var/log/agent-app`(소유자 `agent`) | `test -w $AGENT_LOG_DIR && echo writable` | `writable` | `[5/6] Verifying Log Permission [OK]` |
+| 3개 제한값의 범위 | 실험별로 지정 | `grep "MEMORY_LIMIT=" /evidence/my_oom/app.log` | 부트 로그의 `MEMORY_LIMIT=256MB, CPU_MAX_OCCUPY=50%, MULTI_THREAD_ENABLE=False` | `[6/6] Verifying Mission Environment [OK]` |
+
+장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 2코어의 상한을 두고 포트는 호스트에 공개하지 않았다.
+바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
+
+## 관제 기록 읽는 법
+
+```text
+[2026-12-22 11:31:40] PROCESS:agent-leak-app PID:29 CPU:0.9% SYS_CPU:4.2% MEM:0.33% RSS:213.9MB THR:1 STATE:S LOG_IDLE:2s DISK:1% CPU_MAX:17.9% LOAD:-%
+[2026-12-22 11:31:40] ALERT:MEM_HIGH PID:29 RSS:213.9MB >= 80% of MEMORY_LIMIT 256MB
+```
+
+- `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
+- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 메모리 16GB로 나눈 비율이다.
+- `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
+- `CPU_MAX`는 간격 안을 0.1초씩 나눠 잰 CPU 중 최댓값이고, `LOAD`는 앱 로그의 마지막 `Current Load`다(없으면 `-`).
+- `ALERT:이름`은 경보가 켜진 순간, `RESOLVED:이름`은 풀린 순간에 한 번씩 나온다. 종류는 [4.1](operations.md#41-관제-개선-제안)에 있다.
+- 2026-12-12의 기록(`healthy`, `oom_*`, `cpu_*`, `deadlock_*`, `manual_*`)은 경보 기능을 넣기 전의 `monitor.sh`로 남겨 `CPU_MAX`, `LOAD`, `ALERT` 줄이 없다.
+
+## evidence/의 기록
+
+| 폴더 | 내용 |
+|---|---|
+| `manual_*` | 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다 |
+| `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
+| `deadlock_stack` | Deadlock 재현 후 `py-spy`로 받은 스레드 스택(2026-12-22) |
+| `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#43-동시-장애의-우선순위와-대응-순서)) |
+| `alert_*` | 경보 기능을 넣은 `monitor.sh`로 네 조건을 실행한 기록. `hang_snapshot.txt`, `exit_last_log.txt`는 경보가 자동으로 저장한 파일(2026-12-22) |
+
+반복 실험은 같은 명령을 묶은 자동화 스크립트로 수집했다. 지금은 `monitor.sh`만 남기고 정리했으며, 당시 스크립트는 [이전 커밋](https://github.com/aha645/B4-2/tree/c13c230/bin)에서 볼 수 있다.
+그 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
+
+`manual_*`의 결과는 다음과 같다.
+
+| 테스트 | 결과 | 기록 |
+|---|---|---|
+| OOM | 32.6초, 종료 코드 137 | [manual_oom](../evidence/manual_oom) |
+| CPU 과점유 | 30.3초, 36.5초(2회), 종료 코드 143 | [manual_cpu_run1](../evidence/manual_cpu_run1), [manual_cpu](../evidence/manual_cpu) |
+| Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](../evidence/manual_deadlock) |
+| 정상(After) | 153초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](../evidence/manual_healthy) |
+
+## 확인용 명령어 모음
+
+컨테이너 안에서 실행한다.
+
+| 명령어 | 설명 | 볼 것 |
+|---|---|---|
+| `ps -ef \| grep "[a]gent-leak-app"` | `-e` 모든 프로세스, `-f` 자세히. `[a]`로 쓰면 grep 자신은 결과에서 빠진다 | PID가 있으면 살아 있음 |
+| `PID=$(pgrep -n -x agent-leak-app)` | 이름이 정확히 같은(`-x`) 프로세스 중 가장 나중에 시작된(`-n`) 것의 번호를 변수에 저장. 앱은 부모와 자식으로 뜨며 실제 작업은 자식이 한다 | 아래 명령에 `$PID`로 사용 |
+| `ps -L -o tid,stat,time,wchan:20 -p $PID` | `-L` 스레드마다 한 줄, `-o` 출력할 항목, `-p` 대상. `wchan`은 잠든 커널 함수 | `futex_wait`이면 락 대기 |
+| `top -H -p $PID` | `-H` 스레드별 표시. `q`로 종료 | `%CPU`, `RES`, `TIME+`의 변화 |
+| `grep VmRSS /proc/$PID/status` | 커널이 알려 주는 물리 메모리 사용량 | 반복 실행하며 증가 확인 |
+| `grep ctxt /proc/$PID/task/*/status` | 스레드별로 CPU를 받았다 놓은 횟수 | 늘지 않으면 실행된 적 없음 |
+| `docker exec -u root agent-leak bash -c 'py-spy dump --pid $(pgrep -n -x agent-leak-app) --native'` | Mac에서 실행. 스레드별 파이썬·C 함수 호출 스택 | `acquire_lock`에 멈춘 스레드 |
+| `tail -f $AGENT_LOG_DIR/agent_app.log` | `-f` 새로 추가되는 줄을 계속 표시. `Ctrl+C`로 종료 | 로그가 멈췄는지 |
+| `kill -TERM $PID` | 종료 요청(SIGTERM, 15번) | 듣지 않을 때만 `kill -KILL`(9번) |
