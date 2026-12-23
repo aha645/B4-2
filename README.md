@@ -126,6 +126,57 @@ export MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 time script -qefc ./agent-leak-app /evidence/my_oom/app.log; echo "exit_code=$?"
 ```
 
+<details>
+<summary><b>이 명령의 의미</b> (<code>time script -qefc ...</code>, 펼쳐 보기)</summary>
+
+<br>
+
+두 명령을 겹쳐 쓴 것이다. 3~5단계의 앱 실행도 저장할 폴더만 다르고 같은 명령이다.
+
+```text
+time  script -qefc ./agent-leak-app /evidence/my_oom/app.log ; echo "exit_code=$?"
+└┬─┘  └───────────────────────┬───────────────────────────┘   └───────┬────────┘
+ ③ 걸린 시간 재기            ② 화면 출력을 파일에도 저장하며 ① 앱 실행  ④ 종료 코드 표시
+```
+
+**`time`** 은 뒤의 명령이 끝날 때까지 걸린 시간을 잰다. 끝나면 세 줄이 터미널에만 나온다(`app.log`에는 남지 않는다).
+
+| 줄 | 뜻 |
+|---|---|
+| `real` | 실제로 흐른 시간. **앱의 생존 시간**이다(리포트의 32.7초 등) |
+| `user` | CPU가 앱의 코드를 실행한 시간 |
+| `sys` | CPU가 앱을 위해 커널 작업(시스템 호출)을 한 시간 |
+
+**`script`** 는 앱에 가짜 터미널을 붙여 실행하고, 화면에 나오는 내용을 그대로 파일에도 저장한다.
+
+| 옵션 | 뜻 |
+|---|---|
+| `-q` | 시작과 끝 안내 문구를 화면에 찍지 않는다(파일에는 `Script started`, `Script done` 줄이 남는다) |
+| `-e` | 앱의 종료 코드를 `script`의 종료 코드로 그대로 돌려준다. 없으면 항상 0이 되어 장애를 구분할 수 없다 |
+| `-f` | 출력이 나올 때마다 바로 파일에 쓴다. 강제 종료되어도 그때까지의 내용이 남는다 |
+| `-c 명령` | 실행할 명령(`./agent-leak-app`) |
+| 마지막 인자 | 저장할 파일(`/evidence/my_oom/app.log`). `/evidence`는 Mac의 `evidence/`와 연결되어 있어 컨테이너를 지워도 남는다 |
+
+**`echo "exit_code=$?"`** 의 `$?`는 바로 앞 명령의 종료 코드다. `-e` 덕분에 앱의 종료 코드와 같다. 137은 128 + 9(SIGKILL, MemoryGuard), 143은 128 + 15(SIGTERM, Watchdog 또는 직접 종료)다.
+
+**왜 `> app.log`나 `| tee`가 아니라 `script`인가**
+
+출력하는 곳이 터미널이 아니면 앱은 일반 출력을 버퍼에 모았다가 한꺼번에 내보낸다. SIGKILL로 끝나면 그 버퍼가 사라진다. 같은 조건(`MEMORY_LIMIT=256`)으로 세 방식을 실행해 비교했다(2026-12-23, 세 방식 모두 종료 코드 137).
+
+| 실행 방식 | 남은 줄 | `>>> [SYSTEM] SELF-TERMINATED (Memory Limit Exceeded) <<<` |
+|---|---|---|
+| `./agent-leak-app > app.log 2>&1` | 42 | 없음 |
+| `./agent-leak-app 2>&1 \| tee app.log` | 42 | 없음 |
+| `script -qefc ./agent-leak-app app.log` | 50 | **있음** |
+
+시각이 붙은 로그 줄(`[CRITICAL] [MemoryGuard] Self-terminating ...`)은 세 방식 모두 남았다. 빠진 것은 종료 직전에 찍는 배너다. `script`가 붙인 가짜 터미널에서는 앱이 한 줄씩 바로 내보내므로 이 배너까지 남는다.
+
+**앱 로그와의 관계**
+
+앱은 이와 별도로 `/var/log/agent-app/agent_app.log`에도 시각이 붙은 로그 줄을 쓴다. `monitor.sh`는 이 파일로 `LOG_IDLE`과 `LOAD`를 계산한다. 다만 이 파일에는 부팅 단계와 위 배너가 없으므로, 종료 원인은 `app.log`로 확인한다.
+
+</details>
+
 **③ 약 33초 기다린다.** 앱이 스스로 종료된다.
 
 ✅ **확인**
