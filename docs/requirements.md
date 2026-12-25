@@ -23,7 +23,7 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 7 | Issue 형식 보고서 3건 | [#1](https://github.com/aha645/B4-2/issues/1) · [#2](https://github.com/aha645/B4-2/issues/2) · [#3](https://github.com/aha645/B4-2/issues/3), README 리포트 1~3 | `gh issue list --repo aha645/B4-2` | `[Bug]` 이슈 3건. 본문은 모두 Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification의 4절 |
+| 7 | Issue 형식 보고서 3건 | [README 리포트 1~3](../README.md#최종-결과물) | `sed -n '/^# 리포트 1/,$p' README.md \| grep -E '^\*\*\[Bug\]\|^## [1-4]\. '` | 15줄: `[Bug]` 제목 3개와, 리포트마다 Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification의 4절 |
 | 8 | 증거 명시(시각, 핵심 로그, PID) | 리포트 1~3 2-4의 "시각 / PID의 상태 / 출처" 표 | `grep -h "Self-terminating process" evidence/oom_256_run*/app.log` | 3회 각각 시각과 PID(`49826`, `52478`, `55132`)가 한 줄에 나온다 |
 | 9 | `monitor.sh` 사용법과 주기 | [`bin/monitor.sh`](../bin/monitor.sh) 주석, [관제 기록 읽는 법](appendix.md#관제-기록-읽는-법) | `sed -n '4,6p' bin/monitor.sh` | `사용법: monitor.sh [로그파일] [간격(초)] [스냅샷폴더]`와 예시. 실행하면 2초마다 `[시각] PROCESS:… PID:… CPU:… RSS:… LOG_IDLE:… CPU_MAX:… LOAD:…` 한 줄, 위험 신호가 보이면 `ALERT:` 줄 |
 | 10 | 도구 선택과 옵션 의미 | [확인용 명령어 모음](appendix.md#확인용-명령어-모음), walkthrough.md 1부 코드 블록의 주석 | 읽기 | 명령마다 옵션의 뜻과 "볼 것" |

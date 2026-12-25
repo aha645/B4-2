@@ -10,7 +10,7 @@
 
 | 결과물 | 위치 |
 |---|---|
-| 시스템 장애 분석 및 이슈 리포트 3건 | [리포트 1. OutOfMemory](#리포트-1-outofmemory) · [리포트 2. CPU 과점유](#리포트-2-cpu-과점유) · [리포트 3. Deadlock](#리포트-3-deadlock), GitHub Issue [#1](https://github.com/aha645/B4-2/issues/1) · [#2](https://github.com/aha645/B4-2/issues/2) · [#3](https://github.com/aha645/B4-2/issues/3) |
+| 시스템 장애 분석 및 이슈 리포트 3건 | [리포트 1. OutOfMemory](#리포트-1-outofmemory) · [리포트 2. CPU 과점유](#리포트-2-cpu-과점유) · [리포트 3. Deadlock](#리포트-3-deadlock) |
 | 이슈 리포트 마크다운 템플릿 | [아래](#이슈-리포트-마크다운-템플릿). 세 리포트 모두 이 구조를 그대로 따른다 |
 | 케이스별 필수 증거 최소 요건 | [아래 표](#케이스별-필수-증거-최소-요건). 요건마다 리포트의 위치와 원본 파일을 적었다 |
 
@@ -78,8 +78,6 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 ---
 
 # 리포트 1. OutOfMemory
-
-> GitHub Issue: [#1](https://github.com/aha645/B4-2/issues/1)
 
 **[Bug] OutOfMemory - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
 
@@ -254,8 +252,6 @@ After에서는 Heap이 한도를 넘어도 종료하지 않고 메모리를 비�
 
 # 리포트 2. CPU 과점유
 
-> GitHub Issue: [#2](https://github.com/aha645/B4-2/issues/2)
-
 **[Bug] CPU 과점유 - CpuWorker 부하가 50%를 넘어 Watchdog이 프로세스를 SIGTERM으로 종료**
 
 ## 1. Description (현상 설명)
@@ -418,8 +414,6 @@ After에서는 MemoryWorker도 함께 돌아, 두 작업이 겹친 순간 프로
 ---
 
 # 리포트 3. Deadlock
-
-> GitHub Issue: [#3](https://github.com/aha645/B4-2/issues/3)
 
 **[Bug] Deadlock - 두 스레드가 서로의 락을 기다려 프로세스가 살아 있는 채로 무응답**
 
