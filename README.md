@@ -345,7 +345,15 @@ top -b -d 0.1 -n 600 -p 149194 | grep --line-buffered -E "^top|agent-l" > top.lo
 
 </details>
 
-출력된 줄의 두 열은 다음과 같다.
+출력된 줄은 다음과 같다.
+
+```text
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+ 149194 agent     30  10   24156  14372   5956 S  60.0   0.0   0:00.32 agent-l+
+```
+
+<details>
+<summary>%CPU와 TIME+ 열 설명 (눌러서 펼치기)</summary>
 
 ```text
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
@@ -354,6 +362,8 @@ top -b -d 0.1 -n 600 -p 149194 | grep --line-buffered -E "^top|agent-l" > top.lo
                                                    │              └→ TIME+: 시작한 뒤 CPU를 쓴 시간의 누적(분:초.100분의1초). 시각이 아니다
                                                    └→ %CPU: 직전 화면 이후 CPU를 쓴 비율 = (TIME+ 증가량) ÷ (화면 간격). 코어 1개를 꽉 쓰면 100
 ```
+
+</details>
 
 이 두 열로 마지막 1초를 0.1초 칸 10개로 펼치면 다음과 같다. [실측]은 `top`이 출력한 값, [검산]·[계산]은 TIME+로 직접 계산한 값이다.
 
