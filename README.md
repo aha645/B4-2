@@ -325,6 +325,13 @@ Terminated
 
 ```text
 top -b -d 0.1 -n 600 -p 149194 | grep --line-buffered -E "^top|agent-l" > top.log
+```
+
+<details>
+<summary>명령의 각 부분 설명 (눌러서 펼치기)</summary>
+
+```text
+top -b -d 0.1 -n 600 -p 149194 | grep --line-buffered -E "^top|agent-l" > top.log
  │   │   │      │      │          │                      │                  │
  │   │   │      │      │          │                      │                  └→ 결과를 top.log 파일에 저장한다
  │   │   │      │      │          │                      └→ 화면마다 맨 윗줄(시각)과 앱 줄만 남긴다
@@ -335,6 +342,8 @@ top -b -d 0.1 -n 600 -p 149194 | grep --line-buffered -E "^top|agent-l" > top.lo
  │   └→ batch 모드: 키보드 조작 화면 대신 글자로 계속 출력해 파일에 남길 수 있다
  └→ 프로세스별 CPU·메모리 사용량을 보여 주는 도구
 ```
+
+</details>
 
 출력된 줄의 두 열은 다음과 같다.
 
