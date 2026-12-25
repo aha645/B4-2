@@ -559,7 +559,7 @@ Terminated
   68186 agent     30  10   23780  14272   5860 S   2.0   0.0   0:00.13 agent-l+
 ```
 
-그래서 측정 간격을 0.1초로 줄여 다시 쟀다([burst.log](evidence/cpu_burst_100/burst.log)). 앱은 **약 3.1초마다 0.1초 동안만** CPU를 쓰고 나머지는 쉬고 있었고, 그 순간의 실측값은 로그와 일치했다. 
+그래서 측정 간격을 0.1초로 줄여 다시 쟀다([burst.log](evidence/cpu_burst_100/burst.log)). 관제와 함께 [`bin/cpu_burst.sh`](bin/cpu_burst.sh)를 따로 실행해, 0.1초마다 커널의 나노초 단위 CPU 시간(`/proc/PID/task/*/schedstat`)으로 사용률을 남긴 기록이다. 앱이 실행 중일 때 `./bin/cpu_burst.sh /evidence/my_cpu/burst.log`로 직접 잴 수 있다. 앱은 **약 3.1초마다 0.1초 동안만** CPU를 쓰고 나머지는 쉬고 있었고, 그 순간의 실측값은 로그와 일치했다. 
 
 `top -d 0.1`로도 급상승을 볼 수 있지만 값은 더 거칠다. CPU 시간을 0.01초 단위로 세므로 약 10% 단위로 나오고, 0.1초짜리 급상승이 측정 구간 두 개에 걸치면 값이 둘로 나뉜다. 2회 실행의 최댓값은 60.0%([1회차](evidence/manual_cpu_run1/top.log), 같은 순간 로그 53.51%)와 50.0%([2회차](evidence/manual_cpu/top.log), 로그 49.94%)였다. 이번 2회에서는 값이 둘로 나뉜 경우가 없었다.
 

@@ -12,6 +12,7 @@
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── app/                  과제 제공 앱 agent-leak-app-x86
 ├── bin/monitor.sh        프로세스의 CPU, 메모리, 스레드, 로그 정체를 2초마다 기록하고, 이상 시 경보(ALERT)와 스냅샷 저장
+├── bin/cpu_burst.sh      프로세스의 CPU 사용률을 0.1초마다 기록(평균에 묻히는 짧은 급상승 확인용, burst.log)
 ├── evidence/             실험별 기록과 그래프(리포트 증거)
 └── runs/                 EVIDENCE_DIR 로 빈 폴더에서 시작할 때의 기록(git 제외, 직접 만든 경우만 있음)
 ```
@@ -59,7 +60,7 @@
 
 Deadlock 조건의 모든 폴더에는 `HANG` 경보가 자동으로 저장한 `hang_snapshot.txt`(스레드 상태와 `py-spy` 스택)가 있다.
 
-모든 기록은 2026-12-23에 한 컨테이너에서 31개 실험을 차례로 실행해 다시 수집했다(약 36분). 수집에는 [이전 커밋](https://github.com/aha645/B4-2/tree/dd2312b/bin)의 스크립트(`run_all.sh`, `run_case.sh`, `cpu_burst.sh`)를 지금의 `monitor.sh`에 맞게 고쳐 썼다. 관제를 앱보다 먼저 켜고, 경보 스냅샷을 실험 폴더에 저장하게 한 것이 바뀐 점이다. 고친 스크립트는 저장소에 넣지 않았다.
+모든 기록은 2026-12-23에 한 컨테이너에서 31개 실험을 차례로 실행해 다시 수집했다(약 36분). 수집에는 [이전 커밋](https://github.com/aha645/B4-2/tree/dd2312b/bin)의 스크립트(`run_all.sh`, `run_case.sh`)를 지금의 `monitor.sh`에 맞게 고쳐 썼다. 관제를 앱보다 먼저 켜고, 경보 스냅샷을 실험 폴더에 저장하게 한 것이 바뀐 점이다. 고친 두 스크립트는 저장소에 넣지 않았다. `burst.log`를 만든 [`cpu_burst.sh`](../bin/cpu_burst.sh)는 고치지 않고 그대로 썼고 `bin/`에 있다.
 반복 실험의 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)도 이 기록으로 그렸다.
 
 `manual_*`의 결과는 다음과 같다.
