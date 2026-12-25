@@ -6,8 +6,9 @@
 
 ```text
 .
-├── README.md             개요, 1부 따라 하기, 2부 분석 리포트
+├── README.md             최종 결과물(리포트 3건, 템플릿, 케이스별 최소 요건 대응표)과 이슈 리포트 3건
 ├── docs/                 요구사항, 핵심 질문, 운영 개선과 회고, 부록(이 문서), 한계
+│   └── walkthrough.md    따라 하기(재현 절차 0~7단계)와 보너스(스케줄링 추론)
 ├── Dockerfile            이미지를 만드는 방법
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── app/                  과제 제공 앱 agent-leak-app-x86
@@ -51,11 +52,11 @@
 
 | 폴더 | 내용 |
 |---|---|
-| `manual_*` | 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다. `exit_code.txt`에 생존 시간(`real`)과 종료 코드 |
+| `manual_*` | [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다. `exit_code.txt`에 생존 시간(`real`)과 종료 코드 |
 | `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
 | `deadlock_stack` | Deadlock 재현 후 root로 `py-spy dump --locals`와 8초 뒤 `--native`로 받은 스레드 스택(`stack.txt`) |
 | `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#43-동시-장애의-우선순위와-대응-순서)) |
-| `alert_*` | 경보를 확인하려고 네 조건을 1부의 순서대로 실행한 기록 |
+| `alert_*` | 경보를 확인하려고 네 조건을 [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록 |
 | `alert_deadlock_stack` | Deadlock 조건에서 `HANG` 경보가 울린 직후 종료한 짧은 기록 |
 
 Deadlock 조건의 모든 폴더에는 `HANG` 경보가 자동으로 저장한 `hang_snapshot.txt`(스레드 상태와 `py-spy` 스택)가 있다.
