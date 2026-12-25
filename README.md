@@ -4,7 +4,9 @@
 
 - 수치와 로그는 2026-12-23에 [`bin/monitor.sh`](bin/monitor.sh)로 모든 실험(31회)을 실행해 얻었다. 원본 기록은 [evidence/](evidence/)에 있다.
 - 실행 환경: Docker 컨테이너(Ubuntu 22.04), 메모리 상한 1GB, CPU 한도 2코어(`cpus: 2`)
-- 직접 재현하는 절차는 [docs/walkthrough.md 1부](docs/walkthrough.md#1부-순서대로-따라-하기)에 있다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
+- 직접 재현하는 절차는 [docs/walkthrough.md 1부](docs/walkthrough.md#part-1)에 있다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
+
+<a id="deliverables"></a>
 
 ## 최종 결과물
 
@@ -34,6 +36,8 @@
 
 After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 직접 종료시켰다.
 
+<a id="template"></a>
+
 ### 이슈 리포트 마크다운 템플릿
 
 ```markdown
@@ -60,6 +64,8 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 각 리포트의 2절은 템플릿의 세 항목을 **2-1 관제 로그, 2-2 실행 로그, 2-3 시스템 도구 출력**으로 나눠 담고, **2-4**에 대표 실행의 시각 순서, **2-5**에 3회 반복 실행의 회차별 기록(시작 설정, 종료 로그, 생존 시간, 종료 코드)을 정리했다.
 
+<a id="minimum-evidence"></a>
+
 ### 케이스별 필수 증거 최소 요건
 
 | 케이스 | 최소 요건 | 리포트 위치 | 핵심 증거 | 원본 |
@@ -77,6 +83,8 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 ---
 
+<a id="report-1"></a>
+
 # 리포트 1. OutOfMemory
 
 **[Bug] OutOfMemory - 메모리가 해제되지 않고 쌓여 약 33초 만에 MemoryGuard가 프로세스를 강제 종료**
@@ -91,7 +99,7 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
 - 대표 실행: 2026-12-23 18:48:09에 시작, 18:48:41에 종료(PID 49826)
-- 재현 경로: [docs/walkthrough.md 2단계](docs/walkthrough.md#2단계-outofmemory-테스트). 관제(`monitor.sh`)를 먼저 켜고, 위 조건으로 앱을 실행한다.
+- 재현 경로: [docs/walkthrough.md 2단계](docs/walkthrough.md#step-2). 관제(`monitor.sh`)를 먼저 켜고, 위 조건으로 앱을 실행한다.
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -250,6 +258,8 @@ After에서는 Heap이 한도를 넘어도 종료하지 않고 메모리를 비�
 
 ---
 
+<a id="report-2"></a>
+
 # 리포트 2. CPU 과점유
 
 **[Bug] CPU 과점유 - CpuWorker 부하가 50%를 넘어 Watchdog이 프로세스를 SIGTERM으로 종료**
@@ -264,7 +274,7 @@ After에서는 Heap이 한도를 넘어도 종료하지 않고 메모리를 비�
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`
 - 대표 실행: 2026-12-23 18:52:06에 시작, 18:52:27에 종료(PID 68186)
-- 재현 경로: [docs/walkthrough.md 3단계](docs/walkthrough.md#3단계-cpu-과점유-테스트)
+- 재현 경로: [docs/walkthrough.md 3단계](docs/walkthrough.md#step-3)
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -424,6 +434,8 @@ After에서는 MemoryWorker도 함께 돌아, 두 작업이 겹친 순간 프로
 
 ---
 
+<a id="report-3"></a>
+
 # 리포트 3. Deadlock
 
 **[Bug] Deadlock - 두 스레드가 서로의 락을 기다려 프로세스가 살아 있는 채로 무응답**
@@ -438,7 +450,7 @@ After에서는 MemoryWorker도 함께 돌아, 두 작업이 겹친 순간 프로
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`
 - 대표 실행: 2026-12-23 18:56:56에 시작, 18:57:05에 멈춤, 19:00:06에 관찰을 마치고 직접 종료(PID 92278)
-- 재현 경로: [docs/walkthrough.md 4단계](docs/walkthrough.md#4단계-deadlock-테스트)
+- 재현 경로: [docs/walkthrough.md 4단계](docs/walkthrough.md#step-4)
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -585,6 +597,8 @@ Thread-1이 끝나야 A가 풀리고, A가 풀려야 Thread-2가 끝나고, Thre
 - 정상 실행에서도 스레드는 대부분 잠들어 있다. 차이는 **무엇을 기다리느냐**다. 정상 워커는 제한 시간이 끝나면 커널이 깨우는 `select`(`do_select`)에서, Deadlock 워커는 상대가 쥔 락(`futex_wait_queue`)에서 잠든다([evidence/stack_compare](evidence/stack_compare)).
 - 식사하는 철학자들 문제에서 모두가 왼쪽 포크를 든 채 오른쪽 포크를 기다리는 상황과 같다.
 
+<a id="report-3-workaround"></a>
+
 ## 4. Workaround & Verification (조치 및 검증)
 
 ### 어떤 환경변수를 어떻게 조정했는가
@@ -642,7 +656,7 @@ def worker_with_timeout(first, second):
 
 두 방식을 각각 두 스레드로 돌려 확인했다. ①은 2만 번씩, ②는 일부러 한 스레드는 A → B, 다른 스레드는 B → A로 잡게 하고(제한 시간 0.05초) 2천 번씩 실행했다. 둘 다 멈추지 않고 끝났다.
 
-- 프로세스가 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 문맥 전환 수가 함께 10초 넘게 멈추면 알리고 스택까지 저장하는 `HANG` 경보를 넣었다([4.1 관제 개선](docs/operations.md#41-관제-개선-제안)).
+- 프로세스가 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 문맥 전환 수가 함께 10초 넘게 멈추면 알리고 스택까지 저장하는 `HANG` 경보를 넣었다([4.1 관제 개선](docs/operations.md#ops-4-1)).
 
 ---
 

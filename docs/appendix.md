@@ -20,6 +20,8 @@
 
 `monitor.sh`와 설정 파일에는 줄 단위 설명을 주석으로 달았다.
 
+<a id="app-conditions"></a>
+
 ## 앱 실행 조건 충족
 
 | 요구 조건 | 구성 | 직접 확인(컨테이너 안) | 기대 결과 | 부트 로그 |
@@ -34,6 +36,8 @@
 장애를 일부러 일으키는 앱이므로 컨테이너에 메모리 1GB, CPU 사용 시간 코어 2개 분량의 상한을 두고 포트는 호스트에 공개하지 않았다. CPU 상한은 특정 코어 2개를 배정하는 것이 아니라 0.1초마다 컨테이너 전체의 CPU 사용 시간을 0.2초로 제한하는 것이므로, 앱은 호스트의 어느 코어에서나 실행될 수 있다.
 바이너리는 실행만 했으며 디컴파일이나 리버스 엔지니어링은 하지 않았다.
 
+<a id="monitor-log"></a>
+
 ## 관제 기록 읽는 법
 
 ```text
@@ -45,7 +49,7 @@
 - `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 전체 메모리(`/proc/meminfo`의 `MemTotal`, 이번 기록에서는 약 64GB)로 나눈 비율이다.
 - `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
 - `CPU_MAX`는 간격 안을 0.1초씩 나눠 잰 CPU 중 최댓값이고, `LOAD`는 앱 로그의 마지막 `Current Load`다(없으면 `-`).
-- `ALERT:이름`은 경보가 켜진 순간, `RESOLVED:이름`은 풀린 순간에 한 번씩 나온다. 종류는 [4.1](operations.md#41-관제-개선-제안)에 있다.
+- `ALERT:이름`은 경보가 켜진 순간, `RESOLVED:이름`은 풀린 순간에 한 번씩 나온다. 종류는 [4.1](operations.md#ops-4-1)에 있다.
 - `evidence/`의 기록은 모두 2026-12-23에 지금의 `monitor.sh`로 다시 남긴 것이라, 모든 `monitor.log`에 `CPU_MAX`, `LOAD`, `ALERT` 줄이 있다. 줄 사이 간격은 정확히 2초다.
 
 ## evidence/의 기록
@@ -55,7 +59,7 @@
 | `manual_*` | [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다. `exit_code.txt`에 생존 시간(`real`)과 종료 코드 |
 | `healthy`, `oom_*`, `cpu_*`, `deadlock_*` | 리포트 본문의 수치를 얻은 반복 실험 15회의 기록 |
 | `deadlock_stack` | Deadlock 재현 후 root로 `py-spy dump --locals`와 8초 뒤 `--native`로 받은 스레드 스택(`stack.txt`) |
-| `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#43-동시-장애의-우선순위와-대응-순서)) |
+| `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#ops-4-3)) |
 | `alert_*` | 경보를 확인하려고 네 조건을 [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록 |
 | `alert_deadlock_stack` | Deadlock 조건에서 `HANG` 경보가 울린 직후 종료한 짧은 기록 |
 
@@ -72,6 +76,8 @@ Deadlock 조건의 모든 폴더에는 `HANG` 경보가 자동으로 저장한 `
 | CPU 과점유 | 27.3초, 36.7초(2회), 종료 코드 143 | [manual_cpu_run1](../evidence/manual_cpu_run1), [manual_cpu](../evidence/manual_cpu) |
 | Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](../evidence/manual_deadlock) |
 | 정상(After) | 149.6초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](../evidence/manual_healthy) |
+
+<a id="commands"></a>
 
 ## 확인용 명령어 모음
 

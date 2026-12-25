@@ -2,16 +2,18 @@
 
 [← README로 돌아가기](../README.md)
 
-README의 [이슈 리포트 3건](../README.md#최종-결과물)에 실린 장애를 직접 재현하는 절차(0~7단계)와, 로그 패턴으로 앱의 스케줄링 알고리즘을 추론한 보너스 분석이다. 원래 README에 함께 있던 내용을 2026-12-25에 README를 과제 결과물 형식으로 다시 쓰면서 이 문서로 옮겼다.
+README의 [이슈 리포트 3건](../README.md#deliverables)에 실린 장애를 직접 재현하는 절차(0~7단계)와, 로그 패턴으로 앱의 스케줄링 알고리즘을 추론한 보너스 분석이다. 원래 README에 함께 있던 내용을 2026-12-25에 README를 과제 결과물 형식으로 다시 쓰면서 이 문서로 옮겼다.
 
 | 읽는 목적 | 위치 |
 |---|---|
 | 직접 실행해 보기 | [1부. 순서대로 따라 하기](#1부-순서대로-따라-하기) |
-| 장애 원인과 조치 | README의 [리포트 1. OutOfMemory](../README.md#리포트-1-outofmemory) · [리포트 2. CPU 과점유](../README.md#리포트-2-cpu-과점유) · [리포트 3. Deadlock](../README.md#리포트-3-deadlock) |
+| 장애 원인과 조치 | README의 [리포트 1. OutOfMemory](../README.md#report-1) · [리포트 2. CPU 과점유](../README.md#report-2) · [리포트 3. Deadlock](../README.md#report-3) |
 | 스케줄링 알고리즘 추론 | [보너스](#보너스-스케줄링-알고리즘-추론) |
 | 평가 항목별로 확인하기 | [요구사항과 확인 방법](requirements.md) (20개 항목) |
 
 ---
+
+<a id="part-1"></a>
 
 # 1부. 순서대로 따라 하기
 
@@ -31,6 +33,8 @@ README의 [이슈 리포트 3건](../README.md#최종-결과물)에 실린 장�
 | [5단계](#5단계-정상-조건-테스트) | 정상 조건 테스트(세 장애의 After) | 3분 |
 | [6단계](#6단계-결과-비교) | Before & After 비교 | 1분 |
 | [7단계](#7단계-정리) | 컨테이너 정리 | 1분 |
+
+<a id="step-0"></a>
 
 ## 0단계. 준비
 
@@ -69,6 +73,8 @@ docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성
 
 결과는 호스트의 `runs/clean/`에 바로 생기므로 복사할 필요가 없다. `runs/`는 `.gitignore`에 있어 커밋되지 않는다. 원래대로 돌아가려면 `EVIDENCE_DIR` 없이 `docker-compose down && docker-compose up -d`를 실행한다.
 
+<a id="step-1"></a>
+
 ## 1단계. 터미널 3개 열기
 
 터미널 창을 3개 열고, **세 창 모두에서** 아래를 실행해 컨테이너에 들어간다. 이 창들을 5단계까지 계속 쓴다.
@@ -87,6 +93,8 @@ docker exec -it agent-leak bash
 | **[확인]** | `top`, `ps`로 자세히 들여다본다. 3단계와 4단계에서만 쓴다 |
 
 **관제를 먼저 켜고 앱을 나중에 실행한다.** 앱은 30초 만에 끝나기도 해서, 순서가 바뀌면 기록을 놓친다. `monitor.sh`는 앱이 뜰 때까지 기다려 주므로 서두르지 않아도 된다(최대 120초).
+
+<a id="step-2"></a>
 
 ## 2단계. OutOfMemory 테스트
 
@@ -180,6 +188,8 @@ time  script -qefc ./agent-leak-app /evidence/my_oom/app.log ; echo "exit_code=$
 - [관제] `RSS`가 10MB대에서 260MB대까지 늘다가 `NOT RUNNING`이 나오고 관제도 끝난다
 - [관제] 종료 전에 `ALERT:MEM_GROWTH`(누수 의심)와 `ALERT:MEM_HIGH`(한도의 80%), 종료 뒤 `ALERT:EXIT`가 나온다
 
+<a id="step-3"></a>
+
 ## 3단계. CPU 과점유 테스트
 
 조건: `CPU_MAX_OCCUPY`만 100으로 올린다. 이번에는 **[확인]도 앱보다 먼저** 켠다.
@@ -227,6 +237,8 @@ awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' /evidence/my_cpu
 ```
 
 ✅ **확인:** 약 3초마다 값이 찍히고 대체로 커진다. 맨 첫 값은 시작 직후의 누적 평균이므로 무시한다. 같은 시각에 두 값이 나오면 한 번의 급상승이 나뉜 것이므로 더해서 본다. 최댓값은 실행마다 다르며 50%가 보이지 않아도 정상이다.
+
+<a id="step-4"></a>
 
 ## 4단계. Deadlock 테스트
 
@@ -301,6 +313,8 @@ pkill -TERM -x agent-leak-app
 ```
 
 ✅ **확인:** [앱] `exit_code=143`, [관제] `NOT RUNNING`
+
+<a id="step-5"></a>
 
 ## 5단계. 정상 조건 테스트
 
@@ -386,6 +400,8 @@ docker exec -u root agent-leak bash -c 'PID=$(pgrep -n -x agent-leak-app); for t
 pkill -TERM -x agent-leak-app
 ```
 
+<a id="step-6"></a>
+
 ## 6단계. 결과 비교
 
 **[확인]** 저장한 기록에서 핵심만 모아 본다.
@@ -405,7 +421,9 @@ tail -n 2 /evidence/my_*/monitor.log
 | CPU | `CPU_MAX_OCCUPY` 100 → 50 | 20~37초에 Watchdog 종료(143) | 계속 실행 |
 | Deadlock | `MULTI_THREAD_ENABLE` true → false | 약 9초에 멈춤 | 계속 실행 |
 
-왜 이런 결과가 나오는지는 README의 [이슈 리포트 3건](../README.md#최종-결과물)에 있다.
+왜 이런 결과가 나오는지는 README의 [이슈 리포트 3건](../README.md#deliverables)에 있다.
+
+<a id="step-7"></a>
 
 ## 7단계. 정리
 
