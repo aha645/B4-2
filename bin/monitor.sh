@@ -71,7 +71,9 @@ INTERVAL_NS=$(awk -v i="$INTERVAL" 'BEGIN { printf "%d", i * 1000000000 }')
 # 앱은 부모(압축 해제용)가 먼저 뜨고 잠시 뒤 자식(실제 작업)이 생긴다. 하나만 있을 때 고르면
 # 부모를 관찰하게 되므로 두 개가 될 때까지 기다린다.
 #   pgrep -c  찾은 프로세스의 개수    -x  이름이 정확히 같은 것만    --  옵션의 끝
-#   SECONDS   스크립트를 시작한 뒤 지난 시간(초). bash 가 자동으로 센다
+#   SECONDS   스크립트를 시작한 뒤 지난 시간(초, 정수). 어디서도 값을 넣지 않는 bash 의 내장 변수로,
+#             읽을 때마다 bash 가 "지금 - 이 셸이 시작된 시각"을 계산해 준다. monitor.sh 를 실행하면
+#             새 bash 가 뜨므로 항상 0 에서 시작한다. 예) 시작 3초 뒤에 읽으면 3
 #   >&2       안내 문구는 오류 출력으로 보내 관제 기록 파일에 섞이지 않게 한다
 echo "[INFO] waiting for $APP_NAME ..." >&2
 until [ "$(pgrep -c -x -- "$APP_NAME")" -ge 2 ]; do
@@ -84,6 +86,8 @@ echo "[INFO] monitoring PID $pid (snapshots: $SNAP_DIR)" >&2
 
 # 앱이 실행될 때 받은 MEMORY_LIMIT 을 앱의 환경변수(/proc/PID/environ)에서 읽는다.
 # 관제 터미널에서 export 하지 않아도 앱과 같은 값을 쓴다. 항목은 \0 으로 구분되어 있어 줄바꿈으로 바꾼다.
+#   예) environ 내용 "HOME=/home/agent\0MEMORY_LIMIT=256\0..." → tr 뒤 "MEMORY_LIMIT=256" 줄
+#       → awk -F= 가 = 로 나눠 $1="MEMORY_LIMIT", $2="256" → mem_limit=256 (없으면 빈 값)
 mem_limit=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1 == "MEMORY_LIMIT" { print $2 + 0 }')
 
 # 프로세스 CPU 시간은 두 곳에서 읽는다.
@@ -104,16 +108,24 @@ mem_limit=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | awk -F= '$1 == "ME
 #                4 경과         부팅 후 경과 시간(초)           /proc/uptime 첫째 값
 #   종료 코드  0 정상, 1 /proc/$pid/stat 을 읽지 못함(프로세스가 끝남)
 #   바꾸는 것  없음(p, s, u 는 local)
-#   예)        prev=$(sample) || exit 1      → "1234 98765432 87654321 12345.67"
+#   예)        prev=$(sample) || exit 1      → "12 151234567 149876543 5012.34"
+#              (프로세스가 지금까지 12틱=0.12초, 모든 코어 합 151234567틱 중 149876543틱은 쉼, 부팅 후 5012.34초)
+#   네 값은 모두 "지금까지의 누적"이라 하나만으로는 의미가 없고, 2초 뒤에 다시 읽어 늘어난 양을 본다(아래 반복문).
 sample() {
     local p s u
-    # /proc/PID/stat 의 utime(14번째)+stime(15번째) = 이 프로세스가 쓴 CPU 시간.
-    # 앞의 "번호 (이름) " 을 sed 로 지우므로 번호가 2칸 당겨져 12, 13번째가 된다.
+    # /proc/PID/stat 의 utime(14번째)+stime(15번째) = 이 프로세스가 쓴 CPU 시간(틱).
+    # 이름에 공백이 들어갈 수 있어 앞의 "번호 (이름) " 을 sed 로 지우고 센다. 그만큼 2칸 당겨져 12, 13번째가 된다.
+    #   예) "57 (agent-leak-app) S 47 57 ... 9 3 ..." → sed 뒤 "S 47 57 ... 9 3 ..."
+    #       → $12=9(utime, 사용자 코드), $13=3(stime, 커널 안) → p=12
     p=$(sed 's/.*) //' "/proc/$pid/stat" 2>/dev/null | awk '{ print $12 + $13 }')
     [[ -n $p ]] || return 1            # 비어 있으면 프로세스가 끝난 것이다
-    # /proc/stat 의 'cpu ' 줄: 2~9번째의 합이 전체 시간, 5(idle)+6(iowait)이 쉰 시간
+    # /proc/stat 의 'cpu ' 줄은 모든 코어를 합친 누적 시간(틱)이다.
+    #   칸:  $1   $2   $3   $4     $5   $6     $7  $8      $9
+    #        cpu  user nice system idle iowait irq softirq steal
+    #   2~9번째의 합이 전체 시간, 5(idle)+6(iowait)이 쉰 시간 → s="전체 쉰시간"
+    #   예) "cpu 900000 1000 300000 149000000 876543 0 157024 0 ..." → s="151234567 149876543"
     s=$(awk '/^cpu /{ for (i = 2; i <= 9; i++) t += $i; print t, $5 + $6 }' /proc/stat)
-    read -r u _ < /proc/uptime         # 부팅 후 경과 시간(초, 소수 둘째 자리)
+    read -r u _ < /proc/uptime         # 부팅 후 경과 시간(초, 소수 둘째 자리). 예) "5012.34 160000.00" → u=5012.34
     echo "$p $s $u"
 }
 
@@ -126,6 +138,8 @@ sample() {
 #   종료 코드  항상 0
 #   바꾸는 것  없음
 #   예)        n0=$(run_ns); sleep 0.1; n1=$(run_ns)  → (n1-n0)/지난ns*100 이 0.1초 구간 CPU(%)
+#              schedstat 한 줄 "120500000 3400000 25" = 실행 ns, 대기 ns, 실행된 횟수 → 첫째 값만 더한다
+#              스레드 3개가 120500000, 0, 0 이면 run_ns=120500000(0.1205초)
 run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'; }
 
 # ctxt_sum: 모든 스레드의 문맥 전환 횟수 합(자발적 + 비자발적). 늘지 않으면 어떤 스레드도 실행되지 않은 것이다.
@@ -136,6 +150,7 @@ run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END 
 #   종료 코드  항상 0
 #   바꾸는 것  없음
 #   예)        c=$(ctxt_sum)  → 직전 값과 같으면 정체 시간이 늘어난다(HANG 판정)
+#              Deadlock 때 세 스레드가 13+0, 18+0, 26+0 → 57. 10초 뒤에도 57 이면 아무도 실행되지 않았다
 ctxt_sum() { cat /proc/"$pid"/task/*/status 2>/dev/null | awk '/ctxt_switches/ { s += $2 } END { print s + 0 }'; }
 
 # now: 현재 시각. 모든 기록 줄의 [시각] 에 쓴다.
@@ -208,19 +223,26 @@ rss_hist=(); t_hist=()                       # MEM_GROWTH 판정용 최근 5회�
 # 다음 기록 예정 시각(ns). 시작 시각에서 INTERVAL 의 배수로만 늘린다.
 #   바퀴마다 "지금 + INTERVAL" 로 다시 잡으면, 기록과 경보 판정에 걸린 시간(약 0.1초)이 매번 더해져
 #   인자 2 를 줘도 실제로는 약 2.1초마다 기록된다. 예정 시각을 고정해 두면 늦어진 시간이 쌓이지 않는다.
+#   예) 시작 10:00:00.000 → 예정 :02.000, :04.000, :06.000 … 한 줄을 쓰는 데 0.1초가 걸려도 그대로다
+#   date +%s%N 은 1970년부터 지난 시간을 나노초로 출력한다. 예) 1766483520123456789
 next_ns=$(( $(date +%s%N) + INTERVAL_NS ))
 
 while :; do
     # ── 0.1초씩 나눠 재며 예정 시각(next_ns)까지 채운다. 구간마다 CPU(%)를 구해 가장 큰 값을 남긴다.
-    #    CPU(%) = 늘어난 실행 시간(ns) / 지난 시간(ns) * 100. 정수 계산이라 10배(0.1% 단위)로 다룬다.
+    #    CPU(%) = 늘어난 실행 시간(ns) / 지난 시간(ns) * 100. bash 는 정수만 계산하므로 *1000 으로 10배 키워
+    #    0.1% 단위 정수로 다룬다(392 = 39.2%). 간격 2초면 0.1초 구간을 약 20번 재고, 그중 최댓값이 CPU_MAX 다.
     t0=$(date +%s%N); n0=$(run_ns); cmax=0; alive=1
     while :; do
         # 예정 시각까지 남은 시간이 0.15초 이하면 그만큼만 자고 끝낸다(아주 짧은 구간은 CPU 값이 튄다).
+        #   예) 남은 시간 1.234초 → 0.1초 잔다 / 남은 시간 0.123초 → 0.123초 자고 이번 칸을 끝낸다
+        #   printf '%09d' 는 9자리로 0 을 채운다: 100000000 → "0.100000000", 23000000 → "0.023000000"
         left=$(( next_ns - t0 ))
         (( left > 150000000 )) && left=100000000
         (( left > 0 )) && sleep "0.$(printf '%09d' "$left")"
         [[ -e /proc/$pid ]] || { alive=0; break; }
         t1=$(date +%s%N); n1=$(run_ns)
+        # 예) 0.1초(t1-t0=100000000ns) 동안 실행 시간이 39200000ns(0.0392초) 늘었다
+        #     → c = 39200000 * 1000 / 100000000 = 392 → 39.2%. 지금까지의 최댓값보다 크면 cmax 를 바꾼다
         (( t1 > t0 && n1 >= n0 )) && { c=$(( (n1 - n0) * 1000 / (t1 - t0) )); (( c > cmax )) && cmax=$c; }
         t0=$t1; n0=$n1
         (( t1 >= next_ns )) && break
@@ -228,41 +250,69 @@ while :; do
     (( alive )) || break
     cur=$(sample) || break             # 프로세스가 끝났으면 반복을 멈춘다
 
-    # 이전 값(1~4번째)과 현재 값(5~8번째)을 한 줄로 이어 awk 에서 차이를 계산한다.
-    #   프로세스 CPU = 늘어난 틱 / 초당 틱 / 지난 시간 * 100
-    #   시스템 CPU   = (전체 증가 - 유휴 증가) / 전체 증가 * 100
+    # 2초 전 값(prev)과 지금 값(cur)을 한 줄로 이어 awk 에 넘기고, 같은 항목끼리 빼서 늘어난 양을 구한다.
+    #   prev="12 151234567 149876543 5012.34"   cur="16 151240967 149882848 5014.34" 이면
+    #
+    #   echo 결과  12  151234567  149876543  5012.34  16  151240967  149882848  5014.34
+    #   awk 칸     $1  $2         $3         $4       $5  $6         $7         $8
+    #              └───────── 2초 전(prev) ─────────┘ └────────── 지금(cur) ──────────┘
+    #   항목       프로세스CPU(틱) 시스템전체(틱) 시스템유휴(틱) 경과(초)   ← 앞뒤가 같은 순서
+    #
+    #   dt   = $8 - $4 = 5014.34 - 5012.34     = 2.00 초   (실제로 지난 시간)
+    #   ds   = $6 - $2 = 151240967 - 151234567 = 6400 틱   (모든 코어가 보낸 시간 = 32코어 × 2초 × 100틱)
+    #          /proc/stat 은 컨테이너가 아니라 호스트 전체 값이다. compose 의 cpus: 2 는 사용 시간 한도일 뿐
+    #          코어를 떼어 주지 않아 컨테이너 안에서도 호스트 코어(이 예에서는 32개)가 모두 보인다.
+    #   유휴 = $7 - $3 = 149882848 - 149876543 = 6305 틱   (그중 쉰 시간)
+    #   hz   = TICK = 100                                  (1초 = 100틱. -v 로 셸 변수를 awk 변수에 넣는다)
+    #
+    #   CPU     = ($5 - $1) / hz / dt * 100 = (16 - 12) / 100 / 2.00 * 100 = 2.0   (2초 중 0.04초를 썼다)
+    #   SYS_CPU = (ds - 유휴) / ds * 100     = (6400 - 6305) / 6400 * 100   = 1.5   (모든 코어 중 쉬지 않은 비율)
+    #   → printf 가 "2.0 1.5" 를 출력하고, read 가 공백으로 나눠 cpu=2.0, sys=1.5 로 받는다
+    #   ds 가 0 이면(시간이 안 지남) 0 으로 나누지 않도록 SYS_CPU 를 0 으로 둔다.
     read -r cpu sys < <(echo "$prev $cur" | awk -v hz="$TICK" '{
         dt = $8 - $4; ds = $6 - $2
         printf "%.1f %.1f\n", ($5 - $1) / hz / dt * 100, (ds > 0 ? (ds - ($7 - $3)) / ds * 100 : 0) }')
     prev=$cur                          # 이번 값이 다음 계산의 기준이 된다
 
     # /proc/PID/status 에서 상태, 물리 메모리(kB), 스레드 수를 읽는다.
+    #   예) "State:  S (sleeping)", "VmRSS:  219034 kB", "Threads:  1" → rss=219034 thr=1 state=S
     read -r rss thr state < <(awk '/^State/{s=$2} /^VmRSS/{r=$2} /^Threads/{t=$2} END{print r+0, t+0, s}' "/proc/$pid/status" 2>/dev/null)
     # 종료 중인 프로세스는 메모리가 먼저 사라진다. 0MB 로 잘못 기록하지 않고 끝낸다.
     [[ ${rss:-0} -gt 0 ]] || break
     # 전체 메모리 대비 비율(%)과 MB 를 "0.24 38.6" 처럼 함께 구한다.
+    #   예) rss=219034kB, MemTotal=65536000kB → 219034*100/65536000 = 0.33%, 219034/1024 = 213.9MB → "0.33 213.9"
     mem=$(awk -v r="$rss" '/^MemTotal/{ printf "%.2f %.1f", r * 100 / $2, r / 1024 }' /proc/meminfo)
     # 현재 시각 - 로그 파일의 마지막 수정 시각. stat -c %Y 는 수정 시각을 초로 출력한다.
     # 로그 파일이 아직 없으면 현재 시각을 대신 써서 0 이 된다.
+    #   예) 지금 18:57:16, 로그를 마지막으로 쓴 시각 18:57:05 → idle=11 (둘 다 초 단위로 버려 1초 오차가 있다)
     idle=$(( $(date +%s) - $(stat -c %Y "$APP_LOG" 2>/dev/null || date +%s) ))
     disk=$(df -P / | awk 'NR == 2 { print $5 }')     # 둘째 줄의 사용률 칸
     # 앱 로그에서 마지막 'Current Load: 12.34%' 의 숫자. 없으면 '-'
+    #   grep -o 가 "Current Load: 42.30" 부분만 꺼내고, tail 이 마지막 것만 남기고, awk 가 셋째 칸 42.30 을 출력
+    #   ${load:--} 는 load 가 비었으면 '-' 를 넣는다(:- 뒤의 - 가 기본값)
     load=$(grep -o 'Current Load: [0-9.]*' "$APP_LOG" 2>/dev/null | tail -n 1 | awk '{ printf "%.2f", $3 }')
     load=${load:--}
-    cmax_txt="$(( cmax / 10 )).$(( cmax % 10 ))"
+    cmax_txt="$(( cmax / 10 )).$(( cmax % 10 ))"   # 0.1% 단위 정수를 소수로: 392 → 몫 39, 나머지 2 → "39.2"
 
     # ${mem% *} 는 공백 앞(비율), ${mem#* } 는 공백 뒤(MB). >> 는 파일 끝에 이어 쓰기.
+    #   예) mem="0.33 213.9" → ${mem% *}=0.33, ${mem#* }=213.9
     echo "[$(now)] PROCESS:$APP_NAME PID:$pid CPU:${cpu}% SYS_CPU:${sys}% MEM:${mem% *}% RSS:${mem#* }MB THR:$thr STATE:$state LOG_IDLE:${idle}s DISK:$disk CPU_MAX:${cmax_txt}% LOAD:${load}%" >> "$OUT"
 
     # ── 경보 판정 ─────────────────────────────────────────────
     # MEM_HIGH: RSS(kB) * 100 >= MEMORY_LIMIT(MB) * 1024 * 기준%. MEMORY_LIMIT 을 못 읽으면 판정하지 않는다.
+    #   "RSS >= 한도의 80%" 를 정수로만 비교하려고 양쪽에 100 을 곱했다.
+    #   예) rss=219034kB, 한도 256MB → 219034*100 = 21903400 >= 256*1024*80 = 20971520 → 1(켜짐)
+    #       즉 RSS 가 204.8MB 이상이면 켜진다
     if [[ -n $mem_limit ]]; then
         alert MEM_HIGH $(( rss * 100 >= mem_limit * 1024 * MEM_WARN_PCT )) \
             "RSS:${mem#* }MB >= ${MEM_WARN_PCT}% of MEMORY_LIMIT ${mem_limit}MB"
     fi
 
     # MEM_GROWTH: 최근 5회의 RSS 가 한 번도 줄지 않았고, 처음과 끝의 차이가 초당 1MB(1024kB) 넘게 늘었다.
+    #   예) 최근 5회 RSS 14234, 39834, 65434, 91034, 116634kB, 시각 2, 4, 6, 8, 10초
+    #       → 한 번도 줄지 않았고, 늘어난 양 102400kB > 1024 * 8초 = 8192kB → 1(켜짐)
     rss_hist+=("$rss"); t_hist+=("$SECONDS")
+    # 6개가 되면 가장 오래된 것([0])을 빼서 최근 5개만 남긴다. ${배열[@]:1} 은 둘째부터 끝까지
     (( ${#rss_hist[@]} > 5 )) && { rss_hist=("${rss_hist[@]:1}"); t_hist=("${t_hist[@]:1}"); }
     grow=0
     if (( ${#rss_hist[@]} == 5 )); then
@@ -276,11 +326,14 @@ while :; do
     # CPU_HIGH: 앱이 보고한 부하(LOAD)가 있으면 그것으로, 없으면 0.1초 최댓값(CPU_MAX)으로 판정한다.
     #   Watchdog 이 보는 값은 CpuWorker 의 부하라서, LOAD 가 있을 때 프로세스 전체 CPU 로 판정하면
     #   메모리 정리 순간의 급상승(정상 조건에서 66.7%)에도 경보가 켜진다. 소수 비교는 awk 로 한다.
+    #   예) LOAD=46.90 → 46.90 >= 45 → 1 / LOAD='-', CPU_MAX=12.3 → 12.3 >= 45 → 0
     hot=$(awk -v m="$cmax_txt" -v l="$load" -v w="$CPU_WARN" 'BEGIN { v = (l != "-") ? l : m; print (v >= w) ? 1 : 0 }')
-    (( SECONDS < WARMUP_SEC )) && hot=0   # 시작 직후는 판정하지 않는다
+    (( SECONDS < WARMUP_SEC )) && hot=0   # 관제 시작 직후는 판정하지 않는다(SECONDS 는 관제 시작부터 센다)
     alert CPU_HIGH "$hot" "CPU_MAX:${cmax_txt}% LOAD:${load}% >= ${CPU_WARN}%"
 
     # HANG: 문맥 전환 수가 바뀌면 그 시각을 기억한다. 로그도 멈추고 전환도 HANG_SEC 초 동안 없으면 경보.
+    #   예) 전환 수가 마지막으로 바뀐 것이 관제 시작 6초 때(ctxt_since=6), 지금 SECONDS=17, idle=11
+    #       → 11 >= 10 이고 17 - 6 = 11 >= 10 → hang=1 → 처음 켜지면 ALERT:HANG 과 스냅샷 저장
     c=$(ctxt_sum)
     [[ $c != "$last_ctxt" ]] && { last_ctxt=$c; ctxt_since=$SECONDS; }
     # 한 번 켜진 뒤에는 앱 로그가 다시 써질 때만 푼다. 스냅샷의 py-spy 가 스택을 읽으려고 스레드를
@@ -293,6 +346,7 @@ while :; do
     alert HANG $hang "LOG_IDLE:${idle}s, no context switch for $(( SECONDS - ctxt_since ))s" && hang_snapshot
 
     # 다음 예정 시각. 스냅샷 저장처럼 오래 걸려 이미 지난 칸은 건너뛰고 다음 칸에 맞춘다.
+    #   예) :16 에 기록 → 다음 예정 :18. 스냅샷에 3초가 걸려 지금 :19 이면 :18 은 지났으므로 :20 으로
     next_ns=$(( next_ns + INTERVAL_NS ))
     t1=$(date +%s%N)
     while (( next_ns <= t1 )); do next_ns=$(( next_ns + INTERVAL_NS )); done
@@ -301,6 +355,7 @@ done
 # 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각과 앱 로그의 마지막 줄을 남긴다.
 # 마지막 줄로 장애 종류가 구분된다(MemoryGuard Self-terminating, CPU Threshold Violated, WAITING ... BLOCKED).
 # cut -c 25- 는 앞의 시각 '2026-12-22 11:31:47,366 '(24글자)을 뗀다. 줄 앞에 관제 시각이 이미 있다.
+#   예) "2026-12-23 18:57:05,758 [Worker-Thread-2] WAITING for ..." → "[Worker-Thread-2] WAITING for ..."
 # 종료 코드는 앱을 실행한 셸만 알 수 있으므로, 앱 터미널의 exit_code= 를 함께 본다.
 echo "[$(now)] PROCESS:$APP_NAME PID:$pid NOT RUNNING" >> "$OUT"
 echo "[$(now)] ALERT:EXIT PID:$pid last log: $(tail -n 1 "$APP_LOG" 2>/dev/null | cut -c 25-)" >> "$OUT"
