@@ -1,0 +1,71 @@
+######## dump 1 15:00:57.924 PID=18
+    TID STAT WCHAN                  COMMAND
+     18 SNl  futex_wait_queue       agent-leak-app
+     19 SNl  do_select              agent-leak-app
+     20 SNl  do_select              agent-leak-app
+Process 18: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 18 (idle): "MainThread"
+    0x797de4a08037 (libc.so.6)
+    0x797de4a13b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    run_scenario (os_pbl.py:777)
+    <module> (os_pbl.py:845)
+    0x797de49a0d90 (libc.so.6)
+Thread 19 (idle): "Thread-1 (increase_memory)"
+    select (libc.so.6)
+    increase_memory (os_pbl.py:602)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x797de4a0b9e3 (libc.so.6)
+    clone (libc.so.6)
+Thread 20 (idle): "Thread-2 (occupy_cpu)"
+    select (libc.so.6)
+    occupy_cpu (os_pbl.py:644)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x797de4a0b9e3 (libc.so.6)
+    clone (libc.so.6)
+######## dump 2 15:01:01.088 PID=18
+    TID STAT WCHAN                  COMMAND
+     18 SNl  futex_wait_queue       agent-leak-app
+     19 SNl  do_select              agent-leak-app
+     20 SNl  do_select              agent-leak-app
+Process 18: ./agent-leak-app
+Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
+
+Thread 18 (idle): "MainThread"
+    0x797de4a08037 (libc.so.6)
+    0x797de4a13b98 (libc.so.6)
+    PyThread_acquire_lock_timed (libpython3.10.so.1.0)
+    _wait_for_tstate_lock (threading.py:1116)
+    join (threading.py:1096)
+    run_scenario (os_pbl.py:777)
+    <module> (os_pbl.py:845)
+    0x797de49a0d90 (libc.so.6)
+Thread 19 (idle): "Thread-1 (increase_memory)"
+    select (libc.so.6)
+    increase_memory (os_pbl.py:602)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x797de4a0b9e3 (libc.so.6)
+    clone (libc.so.6)
+Thread 20 (idle): "Thread-2 (occupy_cpu)"
+    select (libc.so.6)
+    occupy_cpu (os_pbl.py:644)
+    run (threading.py:953)
+    _bootstrap_inner (threading.py:1016)
+    _bootstrap (threading.py:973)
+    0x797de4a0b9e3 (libc.so.6)
+    clone (libc.so.6)
+######## app log tail
+2026-12-25 15:00:59,428 [INFO] [MemoryWorker] Current Heap: 175MB
+2026-12-25 15:00:59,906 [INFO] [CpuWorker] Current Load: 38.05%
+2026-12-25 15:01:02,472 [INFO] [MemoryWorker] Current Heap: 200MB
+2026-12-25 15:01:03,034 [INFO] [CpuWorker] Current Load: 45.97%

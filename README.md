@@ -331,7 +331,59 @@ time script -qefc ./agent-leak-app /evidence/my_healthy/app.log; echo "exit_code
 
 ✅ **확인:** [앱] 약 66초마다 `MEMORY RECOVERED (Cache Cleared)`가 나오고, 부하는 50%에 닿으면 `Starting cooldown`과 함께 내려간다. [관제] `ALERT:HANG`은 나오지 않는다. 앱이 한도 가까이 갔다가 스스로 내려오므로 `MEM_HIGH`, `CPU_HIGH`는 켜졌다가 `RESOLVED`로 풀리기를 반복한다
 
-**④ [확인]** 관찰을 마치고 앱을 종료시킨다.
+**④ [Mac]** 앱이 잠들어 있는 순간의 스레드 스택을 받아, 4단계 ⑤의 Deadlock 스택과 비교한다. 4단계와 같은 명령을 **새 터미널 창**에서 `B4-2` 폴더 기준으로 실행한다. 두 상태 모두 스레드는 `S`(잠듦)이고 CPU는 0%에 가깝다. 차이는 **무엇을 기다리며 잠들었는가**뿐이다.
+
+```bash
+# 3초 간격으로 두 번 받는다. 정상이면 두 번 모두 잠든 순간에 걸릴 가능성이 높다(작업은 약 3초마다 0.1초 안에 끝난다)
+#   ps -L     스레드별 커널 대기 위치(WCHAN)
+#   py-spy    파이썬 함수와 줄 번호, --native 로 C 함수까지
+for i in 1 2; do
+  docker exec -u root agent-leak bash -c 'PID=$(pgrep -n -x agent-leak-app); date +%T; ps -L -o tid,stat,wchan:22,comm -p $PID; py-spy dump --pid $PID --native'
+  sleep 3
+done | tee evidence/my_healthy/stack.txt
+```
+
+✅ **확인:** 워커 두 개가 락이 아니라 `select`에서 잠들어 있다. 제한 시간이 끝나면 커널이 깨우는 대기라서, 4단계의 Deadlock과 달리 스스로 깨어난다.
+
+| 스레드 | 정상 (이 단계) | Deadlock (4단계 ⑤) |
+|---|---|---|
+| 워커 | `select` ← `increase_memory (os_pbl.py:602)`, `occupy_cpu (os_pbl.py:644)` | `PyThread_acquire_lock_timed` ← `thread_1_logic (os_pbl.py:693)`, `thread_2_logic (os_pbl.py:712)` |
+| 워커의 WCHAN | `do_select` (제한 시간이 있는 대기) | `futex_wait_queue` (락 대기, 깨워 줄 스레드가 없음) |
+| 메인 | `join` ← `run_scenario (os_pbl.py:777)` | `join` ← `trigger_deadlock (os_pbl.py:725)` |
+| 3초 뒤 다시 받으면 | 같은 위치지만, 그사이 앱 로그가 새로 써졌다 | 같은 위치이고, 앱 로그도 그대로다 |
+
+예시 결과는 [evidence/stack_compare](evidence/stack_compare)에 있다(2026-12-25, [정상](evidence/stack_compare/healthy.txt)과 [Deadlock](evidence/stack_compare/deadlock.txt)을 각각 앱 시작 20초 뒤에 받음).
+메인 스레드는 두 상태 모두 `join`에서 워커를 기다리므로 메인만 보고는 구분되지 않는다. 워커가 기다리는 대상을 봐야 한다.
+
+<details>
+<summary><code>select</code>와 <code>do_select</code>, <code>PyThread_acquire_lock_timed</code>와 <code>futex_wait_queue</code>의 관계와 확인 명령</summary>
+
+`py-spy`는 프로세스 안(파이썬 코드와 C 라이브러리)의 함수를, `ps`의 WCHAN은 커널 안에서 잠든 함수를 보여 준다. 둘 사이를 잇는 것이 시스템 콜이고, 같은 대기를 위와 아래에서 본 이름이다.
+
+```text
+정상 워커                                    Deadlock 워커
+increase_memory (os_pbl.py:602)              thread_1_logic (os_pbl.py:693)     파이썬 코드
+select (libc)                                PyThread_acquire_lock_timed → libc  커널로 들어가기 직전 (py-spy 의 맨 아래)
+── 시스템 콜 pselect6(번호 270) ──           ── 시스템 콜 futex(번호 202) ──
+do_select                                    futex_wait_queue                    커널에서 잠든 곳 (ps 의 WCHAN)
+깨우는 쪽: 커널 타이머(항상 온다)            깨우는 쪽: 락을 쥔 상대 스레드(상대도 잠들어 오지 않는다)
+```
+
+스레드가 지금 어느 시스템 콜에서 멈췄는지는 `/proc/PID/task/TID/syscall`로 읽는다. root만 읽을 수 있다. Mac의 새 터미널 창에서 실행한다.
+
+```bash
+# 스레드마다 커널 대기 위치(wchan)와 시스템 콜 번호, 첫째·둘째 인자를 출력한다
+docker exec -u root agent-leak bash -c 'PID=$(pgrep -n -x agent-leak-app); for t in /proc/$PID/task/*; do echo "TID ${t##*/} wchan=$(cat $t/wchan) syscall=$(cut -d" " -f1-3 $t/syscall)"; done'
+```
+
+[실행 결과](evidence/stack_compare/syscall.txt)는 다음과 같다.
+- 정상 워커는 `270 0x0 0x0`이다. 감시할 파일이 0개인 `select`라서 제한 시간만 기다린다. 파이썬 3.10의 `time.sleep()`이 이렇게 동작하므로 `os_pbl.py:602`, `:644`는 `time.sleep`으로 보인다(소스로 확인하지는 않았다).
+- Deadlock 워커는 `202 주소 0x189`, 즉 그 주소의 락이 풀리기를 기다리는 `futex`다. 두 워커의 주소가 `0x34190900`과 `0x3415dcc0`으로 서로 다르다. 각자 상대가 쥔 다른 락(`Socket_Pool_B`, `Shared_Memory_A`)을 기다린다는 뜻이다.
+- 메인 스레드는 두 상태 모두 `futex`다. `join`이 "워커가 끝났는지"를 락으로 기다리기 때문이다.
+
+</details>
+
+**⑤ [확인]** 관찰을 마치고 앱을 종료시킨다.
 
 ```bash
 # 종료 요청(SIGTERM)을 보낸다

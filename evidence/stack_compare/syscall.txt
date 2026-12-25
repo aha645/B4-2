@@ -1,0 +1,12 @@
+# 2026-12-25 각 조건으로 앱을 띄우고 15초 뒤, 스레드마다 커널 대기 위치(wchan)와 멈춘 시스템 콜(/proc/PID/task/TID/syscall 앞 3칸)을 root 로 읽음
+# syscall 칸: 시스템 콜 번호, 첫째 인자, 둘째 인자.  270 = pselect6(select), 202 = futex
+#   pselect6 0x0 0x0 : 감시할 파일 0개 = 제한 시간만 기다림(커널 타이머가 깨움)
+#   futex 주소 0x189 : 그 주소의 락이 풀릴 때까지 대기(0x189 = FUTEX_WAIT_BITSET 9 + PRIVATE 128 + CLOCK_REALTIME 256)
+== MULTI_THREAD_ENABLE=false PID=15
+TID 15  wchan=futex_wait_queue   syscall=202 0x729590000b70 0x189
+TID 16  wchan=do_select          syscall=270 0x0 0x0
+TID 17  wchan=do_select          syscall=270 0x0 0x0
+== MULTI_THREAD_ENABLE=true PID=38
+TID 38  wchan=futex_wait_queue   syscall=202 0x77454c000b70 0x189
+TID 39  wchan=futex_wait_queue   syscall=202 0x34190900 0x189
+TID 40  wchan=futex_wait_queue   syscall=202 0x3415dcc0 0x189
