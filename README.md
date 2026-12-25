@@ -71,7 +71,7 @@ After의 600초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 | | 종료 로그(`WATCHDOG… SIGTERM`) | 리포트 2의 2-2 | `CPU Threshold Violated! (50.63%)` → `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, 종료 코드 143 | [app.log](evidence/cpu_100_run1/app.log) |
 | | `CPU_MAX_OCCUPY` 변경 전후 비교 | 리포트 2의 2-5, 4절 | 100으로 3회 21.1 / 30.5 / 33.6초에 종료, 50으로 600초 이상 실행 | [result.txt](evidence/cpu_100_run1/result.txt), [정상 조건](evidence/healthy/result.txt) |
 | Deadlock | PID 존재 증거(`ps -ef \| grep …`) | 리포트 3의 2-3 ① | 멈추고 171초 뒤에도 PID 92278이 살아 있음 | [snapshot.txt](evidence/deadlock_run1/snapshot.txt) |
-| | CPU/MEM 변화 정체 증거(`top -H`, `ps -L`) | 리포트 3의 2-1, 2-3 ②③ | 스레드 3개 모두 `%CPU 0.0`, `futex_wait`, 10초 동안 문맥 전환 13 / 18 / 26 그대로, RSS 14.0~14.1MB | [snapshot.txt](evidence/deadlock_run1/snapshot.txt), [monitor.log](evidence/deadlock_run1/monitor.log) |
+| | CPU/MEM 변화 정체 증거(`top -H`, `ps -L`) | 리포트 3의 2-1, 2-3 ②③ | 스레드 3개 모두 `%CPU 0.0`, `futex_wait_queue`, 10초 동안 문맥 전환 13 / 18 / 26 그대로, RSS 14.0~14.1MB | [snapshot.txt](evidence/deadlock_run1/snapshot.txt), [monitor.log](evidence/deadlock_run1/monitor.log) |
 | | 마지막 로그 지점(`WAITING… BLOCKED`) | 리포트 3의 2-2 | `18:57:05,758` 두 스레드의 `WAITING for … (Status: BLOCKED)` 뒤 로그 없음 | [app.log](evidence/deadlock_run1/app.log) |
 | | 스레드/락 대기 추론 근거 | 리포트 3의 2-3 ④, 3절 | 두 워커가 락 획득 함수에서 멈춘 스택, 순환 대기 그림, 교착상태 4대 조건 | [hang_snapshot.txt](evidence/deadlock_run1/hang_snapshot.txt) |
 
@@ -229,7 +229,7 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 |---:|---:|---:|---:|---|
 | 100 | 1 | 11.5초 | 88.8MB | MemoryGuard 강제 종료(137) |
 | **256 (Before)** | **3** | **32.7 / 32.7 / 32.7초** | 263.9 / 263.8 / 263.9MB | MemoryGuard 강제 종료(137) |
-| 257 | 1 | 120초 이상(관찰 종료) | 264.2MB | 한도를 18MB 넘은 275MB에서 정리하고 계속 실행(120초 동안 3번) |
+| 257 | 1 | 약 120초(관찰을 마칠 때까지 살아 있음) | 264.2MB | 한도를 18MB 넘은 275MB에서 정리하고 계속 실행(120초 동안 3번) |
 | **512 (After)** | **1** | **600초 이상(관찰 종료)** | 514.1MB | 한도를 13MB 넘은 525MB에서 정리하고 계속 실행(600초 동안 9번) |
 
 After에서는 Heap이 한도를 넘어도 종료하지 않고 메모리를 비운다. 600초 동안 이 정리가 약 66초 간격으로 9번 일어났고, 정리 직후 RSS는 처음 크기(약 14MB)로 돌아갔다.
@@ -281,7 +281,7 @@ After에서는 Heap이 한도를 넘어도 종료하지 않고 메모리를 비�
 
 - `LOAD`는 앱 로그의 마지막 `Current Load`, `CPU`는 2초 평균, `CPU_MAX`는 그 2초를 0.1초 칸으로 나눠 잰 값 중 최댓값이다.
 - 2초 평균 `CPU`는 최대 2.0%였지만, `CPU_MAX`에는 39.2%가 보였다. 앱이 약 3.1초마다 한 번, 0.1초 안에 CPU를 몰아 쓰기 때문이다(2-3).
-- `SYS_CPU`(호스트 전체)는 0.6~1.0%였다. 시스템 전체가 아니라 이 앱만 부하를 올렸다.
+- `SYS_CPU`(호스트 전체)는 0.6~0.9%였다. 시스템 전체가 아니라 이 앱만 부하를 올렸다.
 
 ### 2-2. 프로그램 실행 로그 핵심 구간
 
@@ -310,6 +310,17 @@ Terminated
 **측정 간격을 0.1초로 줄이면 급상승이 보인다.**
 - `top -d 0.1`: 최댓값 60.0%(같은 순간 로그 53.51%, [top.log](evidence/manual_cpu_run1/top.log)). `top`은 CPU 시간을 0.01초 단위로 세므로 0.1초 간격에서는 약 10% 단위로 거칠게 나온다.
 - [`bin/cpu_burst.sh`](bin/cpu_burst.sh): 0.1초마다 커널의 나노초 단위 CPU 시간(`/proc/PID/task/*/schedstat`)으로 사용률을 남긴다([burst.log](evidence/cpu_burst_100/burst.log)). 바쁜 칸은 약 3.1초마다 한 번씩 나오고, 그 시각과 값이 앱 로그의 `Current Load`와 일치했다.
+
+`top -b -d 0.1 -p 149194`의 마지막 세 줄이다([top.log](evidence/manual_cpu_run1/top.log)). 같은 순간 앱 로그는 `19:09:25,205 Current Load: 53.51%`였고, 직후 Watchdog이 종료했다.
+
+```text
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+ 149194 agent     30  10   24156  14372   5956 S   0.0   0.0   0:00.26 agent-l+
+ 149194 agent     30  10   24156  14372   5956 S   0.0   0.0   0:00.26 agent-l+
+ 149194 agent     30  10   24156  14372   5956 S  60.0   0.0   0:00.32 agent-l+
+```
+
+0.1초 사이에 누적 CPU 시간(TIME+)이 0.26초에서 0.32초로 늘었다. 0.1초 동안 0.06초를 썼으니 60%다.
 
 | 앱 로그 시각 | 로그의 Current Load | 0.1초 실측 CPU (burst.log) |
 |---|---:|---:|
@@ -485,9 +496,9 @@ agent      92278   92267  0 18:56 pts/0    00:00:00 ./agent-leak-app
 
 | 스레드(TID) | 잠든 위치(WCHAN) | 자발적 전환 18:59:56 → 19:00:06 | 비자발적 전환 |
 |---|---|---|---|
-| 92278 | `futex_wait` | 13 → 13 | 0 → 0 |
-| 92851 | `futex_wait` | 18 → 18 | 0 → 0 |
-| 92852 | `futex_wait` | 26 → 26 | 0 → 0 |
+| 92278 | `futex_wait_queue` | 13 → 13 | 0 → 0 |
+| 92851 | `futex_wait_queue` | 18 → 18 | 0 → 0 |
+| 92852 | `futex_wait_queue` | 26 → 26 | 0 → 0 |
 
 문맥 전환 수는 스레드가 CPU를 받았다가 내려올 때마다 늘어나는 누적값이다. 10초 동안 그대로라는 것은 그사이 어떤 스레드도 깨어나지 않았다는 뜻이다. 정상 실행에서는 같은 10초 동안 워커의 전환 수가 635 → 645로 늘었다([healthy/snapshot.txt](evidence/healthy/snapshot.txt)).
 
@@ -520,7 +531,7 @@ Thread 92852 (idle): "Worker-Thread-2"
 | 18:57:03.746 | Thread-1이 `Shared_Memory_A`, Thread-2가 `Socket_Pool_B`를 잡음 | app.log |
 | 18:57:05.758 | 두 스레드가 서로의 락을 기다림(`Status: BLOCKED`). 이후 로그 없음 | app.log |
 | 18:57:16 | `ALERT:HANG`(`LOG_IDLE:11s`, 10초간 문맥 전환 없음), 스택 자동 저장 | monitor.log, hang_snapshot.txt |
-| 18:59:56 → 19:00:06 | 스레드 3개 모두 `futex_wait`, 문맥 전환 수 변화 없음 | snapshot.txt |
+| 18:59:56 → 19:00:06 | 스레드 3개 모두 `futex_wait_queue`, 문맥 전환 수 변화 없음 | snapshot.txt |
 | 19:00:06 | `LOG_IDLE:181s`, 관찰을 마치고 `kill -TERM` | monitor.log |
 | 19:00:07 | `PID:92278 NOT RUNNING`, 종료 코드 143 | monitor.log, result.txt |
 
