@@ -47,7 +47,7 @@ cd B4-2
 
 # 이미지를 빌드하고 컨테이너를 시작한다
 #   up 컨테이너를 만들고 시작   -d 백그라운드로 실행   --build 이미지를 새로 빌드
-docker-compose up -d --build
+docker compose up -d --build
 
 # 실행 중인 컨테이너를 확인한다
 docker ps
@@ -66,12 +66,12 @@ docker ps
 # 빈 폴더를 먼저 만든다. 없는 폴더를 Docker가 만들면 root 소유가 되어 agent 계정이 쓰지 못한다
 mkdir -p runs/clean
 # EVIDENCE_DIR 로 연결할 호스트 폴더를 고른다(지정하지 않으면 ./evidence)
-docker-compose down
-EVIDENCE_DIR=./runs/clean docker-compose up -d --build
+docker compose down
+EVIDENCE_DIR=./runs/clean docker compose up -d --build
 docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성공
 ```
 
-결과는 호스트의 `runs/clean/`에 바로 생기므로 복사할 필요가 없다. `runs/`는 `.gitignore`에 있어 커밋되지 않는다. 원래대로 돌아가려면 `EVIDENCE_DIR` 없이 `docker-compose down && docker-compose up -d`를 실행한다.
+결과는 호스트의 `runs/clean/`에 바로 생기므로 복사할 필요가 없다. `runs/`는 `.gitignore`에 있어 커밋되지 않는다. 원래대로 돌아가려면 `EVIDENCE_DIR` 없이 `docker compose down && docker compose up -d`를 실행한다.
 
 <a id="step-1"></a>
 
@@ -434,7 +434,7 @@ tail -n 2 /evidence/my_*/monitor.log
 ls evidence/my_oom evidence/my_cpu evidence/my_deadlock evidence/my_healthy
 
 # 컨테이너를 삭제한다
-docker-compose down
+docker compose down
 ```
 
 ## 잘 안 될 때
