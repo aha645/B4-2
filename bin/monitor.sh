@@ -131,11 +131,15 @@ sample() {
     [[ -n $p ]] || return 1            # 비어 있으면 프로세스가 끝난 것이다
     # /proc/stat 의 'cpu ' 줄은 모든 코어를 합친 누적 시간(틱)이다.
     #   칸:  $1   $2   $3   $4     $5   $6     $7  $8      $9
-    #        cpu  user nice system idle iowait irq softirq steal
+    #        cpu  user nice system idle iowait irq softirq steal   (뒤의 10, 11번째 guest, guest_nice 는 쓰지 않는다)
     #   2~9번째의 합이 전체 시간, 5(idle)+6(iowait)이 쉰 시간 → s="전체 쉰시간"
-    #   예) "cpu 900000 1000 300000 149000000 876543 0 157024 0 ..." → s="151234567 149876543"
+    #   예) 파일에는 전체 합 한 줄 뒤에 코어별 줄이 이어진다. 맨 앞 "cpu" 뒤에 공백이 있는 첫 줄만 쓴다.
+    #         cpu  900000 1000 300000 149000000 876543 0 157024 0 0 0
+    #         cpu0 28125 31 9375 ...
+    #       → s="151234567 149876543"
     s=$(awk '/^cpu /{ for (i = 2; i <= 9; i++) t += $i; print t, $5 + $6 }' /proc/stat)
     read -r u _ < /proc/uptime         # 부팅 후 경과 시간(초, 소수 둘째 자리). 예) "5012.34 160000.00" → u=5012.34
+    #                                    둘째 값(160000.00)은 모든 코어가 쉰 시간의 합(초)이라 쓰지 않고 _ 로 버린다
     echo "$p $s $u"
 }
 
@@ -148,8 +152,15 @@ sample() {
 #   종료 코드  항상 0
 #   바꾸는 것  없음
 #   예)        n0=$(run_ns); sleep 0.1; n1=$(run_ns)  → (n1-n0)/지난ns*100 이 0.1초 구간 CPU(%)
-#              schedstat 한 줄 "120500000 3400000 25" = 실행 ns, 대기 ns, 실행된 횟수 → 첫째 값만 더한다
-#              스레드 3개가 120500000, 0, 0 이면 run_ns=120500000(0.1205초)
+#              스레드 3개면 cat 출력은 3줄이다(스레드마다 한 줄). 파일에는 칸 이름 없이 숫자만 있다.
+#                첫째 칸  실행 시간(ns)  CPU 에서 실제로 실행된 시간의 누적  ← 이 칸만 더한다
+#                둘째 칸  대기 시간(ns)  실행할 준비가 됐지만 CPU 차례를 기다린 시간의 누적(잠든 시간은 빼고)
+#                셋째 칸  실행 횟수(회)  CPU 를 받아 실행된 횟수의 누적
+#              출력 예
+#                120500000 3400000 25    스레드 1: 0.1205초 실행, 0.0034초 대기, 25회
+#                300000 20000 13         스레드 2: 0.0003초 실행, 0.00002초 대기, 13회
+#                200000 10000 18         스레드 3: 0.0002초 실행, 0.00001초 대기, 18회
+#              → 120500000 + 300000 + 200000 = 121000000 → run_ns=121000000(0.121초)
 run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'; }
 
 # ctxt_sum: 모든 스레드의 문맥 전환 횟수 합(자발적 + 비자발적). 늘지 않으면 어떤 스레드도 실행되지 않은 것이다.
@@ -160,6 +171,9 @@ run_ns() { cat /proc/"$pid"/task/*/schedstat 2>/dev/null | awk '{ s += $1 } END 
 #   종료 코드  항상 0
 #   바꾸는 것  없음
 #   예)        c=$(ctxt_sum)  → 직전 값과 같으면 정체 시간이 늘어난다(HANG 판정)
+#              스레드마다 아래 2줄이 있다(스레드 3개면 6줄). 둘째 칸의 숫자를 모두 더한다
+#                voluntary_ctxt_switches:	13
+#                nonvoluntary_ctxt_switches:	0
 #              Deadlock 때 세 스레드가 13+0, 18+0, 26+0 → 57. 10초 뒤에도 57 이면 아무도 실행되지 않았다
 ctxt_sum() { cat /proc/"$pid"/task/*/status 2>/dev/null | awk '/ctxt_switches/ { s += $2 } END { print s + 0 }'; }
 
@@ -245,7 +259,8 @@ while :; do
     while :; do
         # 예정 시각까지 남은 시간이 0.15초 이하면 그만큼만 자고 끝낸다(아주 짧은 구간은 CPU 값이 튄다).
         #   예) 남은 시간 1.234초 → 0.1초 잔다 / 남은 시간 0.123초 → 0.123초 자고 이번 칸을 끝낸다
-        #   printf '%09d' 는 9자리로 0 을 채운다: 100000000 → "0.100000000", 23000000 → "0.023000000"
+        #   printf '%09d' 는 9자리로 0 을 채운다: 100000000 → "100000000", 23000000 → "023000000"
+        #   그 앞에 "0." 을 붙여 sleep 0.100000000, sleep 0.023000000 이 된다
         left=$(( next_ns - t0 ))
         (( left > 150000000 )) && left=100000000
         (( left > 0 )) && sleep "0.$(printf '%09d' "$left")"
@@ -285,16 +300,24 @@ while :; do
     prev=$cur                          # 이번 값이 다음 계산의 기준이 된다
 
     # /proc/PID/status 에서 상태, 물리 메모리(kB), 스레드 수를 읽는다.
-    #   예) "State:  S (sleeping)", "VmRSS:  219034 kB", "Threads:  1" → rss=219034 thr=1 state=S
+    #   예) 파일에는 항목마다 한 줄씩 있다. 그중 아래 3줄만 쓴다.
+    #         State:	S (sleeping)
+    #         VmRSS:	  219034 kB
+    #         Threads:	1
+    #       → awk 가 둘째 칸만 모아 끝(END)에서 한 줄로 출력한다: "219034 1 S"
+    #       → read 는 한 줄만 읽으므로 이 한 줄을 공백으로 나눠 rss=219034 thr=1 state=S
     read -r rss thr state < <(awk '/^State/{s=$2} /^VmRSS/{r=$2} /^Threads/{t=$2} END{print r+0, t+0, s}' "/proc/$pid/status" 2>/dev/null)
     # 종료 중인 프로세스는 메모리가 먼저 사라진다. 0MB 로 잘못 기록하지 않고 끝낸다.
     [[ ${rss:-0} -gt 0 ]] || break
-    # 전체 메모리 대비 비율(%)과 MB 를 "0.24 38.6" 처럼 함께 구한다.
-    #   예) rss=219034kB, MemTotal=65536000kB → 219034*100/65536000 = 0.33%, 219034/1024 = 213.9MB → "0.33 213.9"
+    # 전체 메모리 대비 비율(%)과 MB 를 "0.33 213.9" 처럼 함께 구한다.
+    #   예) /proc/meminfo 의 첫 줄: MemTotal:       65536000 kB   (둘째 칸이 전체 메모리)
+    #       rss=219034 → 219034*100/65536000 = 0.33%, 219034/1024 = 213.9MB → "0.33 213.9"
     mem=$(awk -v r="$rss" '/^MemTotal/{ printf "%.2f %.1f", r * 100 / $2, r / 1024 }' /proc/meminfo)
     # 현재 시각 - 로그 파일의 마지막 수정 시각. stat -c %Y 는 수정 시각을 초로 출력한다.
     # 로그 파일이 아직 없으면 현재 시각을 대신 써서 0 이 된다.
-    #   예) 지금 18:57:16, 로그를 마지막으로 쓴 시각 18:57:05 → idle=11 (둘 다 초 단위로 버려 1초 오차가 있다)
+    #   예) date +%s          → 1798019836   (2026-12-23 18:57:16, 지금)
+    #       stat -c %Y 로그   → 1798019825   (2026-12-23 18:57:05, 로그를 마지막으로 쓴 시각)
+    #       → idle=11 (둘 다 초 단위로 버려 1초 오차가 있다)
     idle=$(( $(date +%s) - $(stat -c %Y "$APP_LOG" 2>/dev/null || date +%s) ))
     disk=$(df -P / | awk 'NR == 2 { print $5 }')     # 둘째 줄의 사용률 칸
     # 앱 로그에서 마지막 'Current Load: 12.34%' 의 숫자. 없으면 '-'
@@ -365,7 +388,8 @@ done
 # 반복을 빠져나왔다 = 프로세스가 사라졌다. 종료를 확인한 시각과 앱 로그의 마지막 줄을 남긴다.
 # 마지막 줄로 장애 종류가 구분된다(MemoryGuard Self-terminating, CPU Threshold Violated, WAITING ... BLOCKED).
 # cut -c 25- 는 앞의 시각 '2026-12-22 11:31:47,366 '(24글자)을 뗀다. 줄 앞에 관제 시각이 이미 있다.
-#   예) "2026-12-23 18:57:05,758 [Worker-Thread-2] WAITING for ..." → "[Worker-Thread-2] WAITING for ..."
+#   예) 2026-12-23 18:57:05,758 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+#       → [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 # 종료 코드는 앱을 실행한 셸만 알 수 있으므로, 앱 터미널의 exit_code= 를 함께 본다.
 echo "[$(now)] PROCESS:$APP_NAME PID:$pid NOT RUNNING" >> "$OUT"
 echo "[$(now)] ALERT:EXIT PID:$pid last log: $(tail -n 1 "$APP_LOG" 2>/dev/null | cut -c 25-)" >> "$OUT"
