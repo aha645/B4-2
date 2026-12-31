@@ -4,7 +4,7 @@
 
 - 본문의 수치와 로그는 2026-12-31에 [`bin/monitor.sh`](bin/monitor.sh)로 관제하며 처음부터 **한 번에 하나씩 차례로** 실행한 8회의 기록이다. 원본은 [evidence/](evidence/)에 있다.
 - 실행 환경: Mac(코어 6개)의 OrbStack, Docker 컨테이너(Ubuntu 22.04) 하나, 메모리 상한 1GB, CPU 한도 2코어(`cpus: 2`)
-- 직접 실행해 보려면 [실행해보기](#try-it)를, 단계별 자세한 설명은 [docs/walkthrough.md 1부](docs/walkthrough.md#part-1)를 본다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
+- 직접 실행해 보려면 [실행해보기](#try-it)를 본다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
 
 <a id="deliverables"></a>
 
@@ -130,7 +130,7 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 ## 실행해보기
 
-세 장애의 변경 전과 후를 직접 실행해 보는 절차다(테스트 6개). 결과는 리포트의 증거(`evidence/`)와 섞이지 않게 `runs/clean/`에 따로 저장한다(`runs/`는 커밋되지 않는다). **준비를 먼저 하고 1번부터 한 번에 하나씩** 실행한다. 제목의 화살표(▶)를 누르면 명령이 나오고, 명령 아래의 "명령 설명"을 누르면 줄마다 무슨 뜻인지 나온다. 리포트의 OutOfMemory는 1번과 2번을 한 번 더 반복해 2회차까지 기록했다. 똑같이 하려면 명령의 폴더 이름만 `run1`에서 `run2`로 바꿔 다시 실행한다. 명령의 자세한 뜻은 [docs/walkthrough.md](docs/walkthrough.md)에 있다.
+세 장애의 변경 전과 후를 직접 실행해 보는 절차다(테스트 6개). 결과는 리포트의 증거(`evidence/`)와 섞이지 않게 `runs/clean/`에 따로 저장한다(`runs/`는 커밋되지 않는다). **준비를 먼저 하고 1번부터 한 번에 하나씩** 실행한다. 제목의 화살표(▶)를 누르면 명령이 나오고, 명령 아래의 "명령 설명"을 누르면 줄마다 무슨 뜻인지 나온다. 리포트의 OutOfMemory는 1번과 2번을 한 번 더 반복해 2회차까지 기록했다. 똑같이 하려면 명령의 폴더 이름만 `run1`에서 `run2`로 바꿔 다시 실행한다.
 
 <details>
 <summary><b>준비. runs/clean 폴더와 터미널 3개</b></summary>
@@ -156,7 +156,7 @@ docker exec agent-leak ls -A /evidence
 
 </details>
 
-컨테이너의 `/evidence`가 `runs/clean`이다. 전에 실행한 결과가 남아 있으면 폴더 이름을 `runs/clean2`처럼 바꿔 새로 시작한다.
+컨테이너의 `/evidence`가 `runs/clean`이다. 전에 실행한 결과가 남아 있으면 폴더 이름을 `runs/clean2`처럼 바꿔 새로 시작한다. 이때는 위 명령뿐 아니라 "결과 비교와 정리"와 보너스의 `grep` 명령에 있는 `runs/clean`도 같은 이름으로 바꾼다.
 
 **② 터미널 3개**를 열고 모두 컨테이너에 들어간다.
 
@@ -674,7 +674,7 @@ PID=$(pgrep -n -x agent-leak-app)
 
 </details>
 
-**④ [Mac]** 저장이 끝나면 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
+**④ [Mac]** 저장이 끝나면 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]도 함께 끝난다([확인]은 저장을 마치고 이미 끝나 있다).
 
 ```bash
 docker exec agent-leak pkill -TERM -x agent-leak-app
@@ -771,7 +771,7 @@ PID=$(pgrep -n -x agent-leak-app)
 
 </details>
 
-**④ [Mac]** [앱]의 로그가 계속 나오는 것을 확인하고 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
+**④ [Mac]** [앱]의 로그가 계속 나오는 것을 확인하고 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]도 함께 끝난다([확인]은 저장을 마치고 이미 끝나 있다).
 
 ```bash
 docker exec agent-leak pkill -TERM -x agent-leak-app
@@ -850,7 +850,7 @@ docker compose down && docker compose up -d
 
 ### 2-1. monitor.sh 관제 로그
 
-([monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) 발췌, 일부 항목 생략) RSS만 18.1MB에서 267.9MB로 늘고, CPU는 0~2.5%에 머문다. 종료 전에 관제가 경보를 두 번 남겼다.
+([monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) 발췌, 일부 항목 생략) RSS만 18.1MB에서 267.9MB로 늘고, CPU는 0~2.0%에 머문다. 종료 전에 관제가 경보를 두 번 남겼다.
 
 ```text
 [17:05:38] PID:40 CPU:1.0% MEM:0.11% RSS:18.1MB   STATE:R
@@ -926,7 +926,7 @@ Killed
 
 | 항목 | 정책 | 근거 |
 |---|---|---|
-| 종료시키는 주체 | 커널이 아니라 앱 자신(`MemoryGuard`) | 종료 직전 시스템 메모리 사용률은 1.64%, 컨테이너 상한은 1GB로 여유가 있었다. 종료를 알린 로그의 주체가 `[MemoryGuard]`다 |
+| 종료시키는 주체 | 커널이 아니라 앱 자신(`MemoryGuard`) | 종료 직전 시스템 메모리 대비 이 프로세스의 비율은 1.67%, 컨테이너 상한은 1GB로 여유가 있었다. 종료를 알린 로그의 주체가 `[MemoryGuard]`다 |
 | 기준 | `MEMORY_LIMIT`(MB)을 한도로 삼는다 | `(275MB >= 256MB)`에서 종료했다 |
 | 검사 시점 | 25MB를 **할당한 뒤에** 검사한다. 걸리는 순간에는 이미 한도를 넘어 있을 수 있다 | 한도 256에서 250MB는 통과하고 275MB에서 걸렸다(19MB 초과). 512는 525MB에서 걸렸다(13MB 초과) |
 | 한도 256 | SIGKILL로 즉시 종료(종료 코드 137) | `Self-terminating process …`, 1회차와 2회차 모두 137 |
@@ -995,9 +995,9 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 
 ### 근본적 해결을 위한 추가 제안
 
-- 쌓인 데이터를 한도 도달 전에 주기적으로 해제하거나, 최대 크기가 정해진 캐시(LRU 등)로 바꾼다.
+- 쌓인 데이터를 한도 도달 전에 주기적으로 해제한다.
 - 할당하기 **전에** 한도를 검사한다. 지금은 할당한 뒤에 검사해 한도를 최대 25MB 가까이 넘는다.
-- 권장값보다 낮은 `MEMORY_LIMIT`은 경고에 그치지 말고 부팅 단계에서 막는다.
+- 권장값을 넘지 못하는 `MEMORY_LIMIT`(256 이하)은 경고에 그치지 말고 부팅 단계에서 막는다.
 - 한도의 80% 같은 지점에서 미리 경고해 대응할 시간을 확보한다(`monitor.sh`의 `MEM_HIGH`, `MEM_GROWTH` 경보가 이 역할을 한다).
 
 ---
@@ -1435,9 +1435,88 @@ def worker_with_timeout(first, second):
 | 내용 | 위치 |
 |---|---|
 | 직접 재현하는 절차 | [실행해보기](#try-it) |
-| 단계별 자세한 설명(0~7단계), 스케줄링 알고리즘 추론(보너스) | [docs/walkthrough.md](docs/walkthrough.md) |
+| 스케줄링 알고리즘 추론(보너스) | [아래](#bonus) |
 | 평가 항목별 충족 위치와 확인 명령 | [docs/requirements.md](docs/requirements.md) |
 | 핵심 질문과 답변 | [docs/qna.md](docs/qna.md) |
 | 관제 개선, 심각도, 동시 장애, 회고 | [docs/operations.md](docs/operations.md) |
 | 환경, 기록 파일, 명령어 | [docs/appendix.md](docs/appendix.md) |
 | 분석의 한계 | [docs/limitations.md](docs/limitations.md) |
+
+---
+
+<a id="bonus"></a>
+
+# 보너스. 스케줄링 알고리즘 추론
+
+**[Analysis] 로그 패턴 분석을 통한 스케줄링 알고리즘 추론: Round-Robin**
+
+## 1. 관찰 개요
+
+정상 조건(`512 / 50 / false`)으로 실행하면 시작 직후 앱의 `Scheduler`가 Thread-A, B, C를 번갈아 실행한다. 로그의 시각과 진행률로 실행 순서와 교체 주기를 분석했다. 근거는 Deadlock 변경 후 기록의 [app.log 34~58줄](evidence/deadlock_mem512_cpu50_multifalse_run1/app.log#L34-L58)이다.
+
+<details>
+<summary><b>직접 확인해 보기</b></summary>
+
+<br>
+
+[실행해보기 6번](#try-6)을 실행한 뒤 **[Mac]** 저장소 폴더에서 스케줄러 로그만 골라 본다. 이 로그는 앱을 시작하고 약 3초 안에 모두 나온다.
+
+```bash
+grep -E "Scheduler|Thread-[ABC]" runs/clean/deadlock_mem512_cpu50_multifalse_run1/app.log
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `grep -E "Scheduler|Thread-[ABC]"`: `Scheduler`가 있거나 `Thread-A`, `Thread-B`, `Thread-C` 중 하나가 있는 줄만 보여 준다. `[ABC]`는 A, B, C 중 한 글자라는 뜻이다.
+- 저장해 둔 리포트의 기록으로 보려면 `runs/clean`을 `evidence`로 바꾼다.
+
+</details>
+
+✅ **확인:** A → B → C 순서가 세 바퀴 반복되고 `All tasks completed.`로 끝난다.
+
+</details>
+
+## 2. 증거 자료
+
+```text
+17:15:43,930 [INFO] [Thread-A] Task Started. Calculating... (20%)
+17:15:43,982 [INFO] [Thread-A] Calculating... (40%)
+17:15:44,032 [INFO] [Thread-A] Preempted. Progress saved at (40%)
+17:15:44,084 [INFO] [Thread-B] Task Started. Calculating... (20%)
+17:15:44,135 [INFO] [Thread-B] Calculating... (40%)
+17:15:44,186 [INFO] [Thread-B] Preempted. Progress saved at (40%)
+17:15:44,238 [INFO] [Thread-C] Task Started. Calculating... (20%)
+  ...
+17:15:44,391 [INFO] [Thread-A] Resumed. Calculating... (60%)
+```
+
+- `17:15:44,084`: A가 40%에서 멈춰 아직 끝나지 않았는데 B가 시작한다.
+- `17:15:44,391`: 한 바퀴를 돌아 A가 40% 다음부터 이어서 실행한다.
+
+| 바퀴 | A | B | C | 다음 작업이 시작되기까지 |
+|---|---|---|---|---|
+| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 153~154ms |
+| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 154ms |
+| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 51~52ms(남은 작업이 한 단계뿐) |
+
+정상 조건으로 실행한 네 기록([OutOfMemory 1회차](evidence/oom_mem512_cpu50_run1/app.log)와 [2회차](evidence/oom_mem512_cpu50_run2/app.log), [CPU](evidence/cpu_mem512_cpu50_run1/app.log), [Deadlock](evidence/deadlock_mem512_cpu50_multifalse_run1/app.log)의 변경 후) 모두 순서와 진행률이 똑같다.
+
+## 3. 패턴 분석 및 결론
+
+- **FCFS(먼저 온 순서대로 끝까지 실행)가 아니다.** FCFS라면 A가 100%가 된 뒤 B가 시작해야 하는데, A는 40%에서 중단됐다.
+- **Priority(우선순위가 높은 것부터 실행)로 볼 근거가 없다.** 특정 작업이 먼저 끝나거나 자주 실행되지 않고, 항상 A → B → C 순서로 같은 양을 받았다.
+- **Round-Robin(정해진 시간만큼 돌아가며 실행)과 일치한다.** 작업마다 같은 할당량(2단계, 로그 간격으로 약 100ms)을 쓰면 중단(`Preempted`)되고, 진행률을 저장한 뒤 대기열 뒤로 간다. 할당량보다 일찍 끝나면 바로 다음 작업으로 넘어간다.
+
+로그만 보고 추론한 결과이며 소스 코드로 확인하지 않았다. 또한 이는 앱 내부 `Scheduler`의 방식이다. 리눅스 커널의 스케줄러가 Round-Robin이라는 뜻은 아니다.
+
+## 4. 장단점과 적합한 서비스
+
+| | Round-Robin | FCFS | Priority |
+|---|---|---|---|
+| 장점 | 공평하고 첫 응답이 빠르다. 굶는 작업이 없다 | 단순하고 교체 비용이 거의 없다 | 급한 작업을 먼저 처리한다 |
+| 단점 | 교체 비용이 든다. 긴 작업의 완료가 늦어진다 | 긴 작업 하나가 뒤를 모두 막는다 | 낮은 순위가 계속 밀릴 수 있다(기아) |
+| 적합한 곳 | 웹 서버, 대화형 시스템 | 배치 처리, 순서가 중요한 작업 | 실시간 제어, 긴급 알림 |
+
+- 할당량이 너무 짧으면 교체 비용이 커지고, 너무 길면 FCFS와 같아진다.
+- 이 로그에서 A는 혼자였다면 4단계 간격(약 0.2초)이면 끝날 일을 0.9초에 끝냈다. 대신 C도 0.3초 만에 첫 작업을 시작했다. 전체 처리량보다 **응답성**을 택하는 방식이므로, 짧은 요청이 동시에 많이 들어오는 웹 서버에 맞고 처리량이 중요한 배치 서버에는 덜 맞는다.
