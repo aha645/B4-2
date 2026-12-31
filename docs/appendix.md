@@ -58,7 +58,6 @@
 |---|---|
 | `oom_mem*`, `cpu_mem*`, `deadlock_mem*` | 리포트 본문의 기록 8회(2026-12-31). 폴더 이름의 뜻과 파일 목록은 [README](../README.md#test-runs)에 있다 |
 | `oom.svg`, `cpu.svg`, `deadlock.svg` | 위 기록으로 그린 전후 비교 그래프 |
-| `stack_compare` | 정상과 Deadlock의 스레드 대기 위치를 비교한 기록(2026-12-25). [walkthrough.md](walkthrough.md) 5단계에서 쓴다 |
 
 8회는 한 컨테이너에서 한 번에 하나씩 차례로 실행했다(약 13분). 관제를 앱보다 먼저 켜고, 앱이 끝난 뒤 다음 테스트를 시작했다. 수집에 쓴 스크립트는 저장소에 넣지 않았다.
 

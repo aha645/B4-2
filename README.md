@@ -4,7 +4,7 @@
 
 - 본문의 수치와 로그는 2026-12-31에 [`bin/monitor.sh`](bin/monitor.sh)로 관제하며 처음부터 **한 번에 하나씩 차례로** 실행한 8회의 기록이다. 원본은 [evidence/](evidence/)에 있다.
 - 실행 환경: Mac(코어 6개)의 OrbStack, Docker 컨테이너(Ubuntu 22.04) 하나, 메모리 상한 1GB, CPU 한도 2코어(`cpus: 2`)
-- 직접 재현하는 절차는 [docs/walkthrough.md 1부](docs/walkthrough.md#part-1)에 있다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
+- 직접 실행해 보려면 [실행해보기](#try-it)를, 단계별 자세한 설명은 [docs/walkthrough.md 1부](docs/walkthrough.md#part-1)를 본다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
 
 <a id="deliverables"></a>
 
@@ -112,6 +112,328 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 | | 스레드/락 대기 추론 근거 | 리포트 3의 2-3 ③④, 3절 | 락 대기(`futex_wait`)로 잠든 스레드, 순환 대기 그림, 교착상태 4대 조건 | [app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log), [hang_snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt) |
 
 `MULTI_THREAD_ENABLE`의 전후 비교(재현/회피)는 [리포트 3의 4절](#report-3-workaround)에 있다.
+
+---
+
+<a id="try-it"></a>
+
+## 실행해보기
+
+세 장애의 변경 전과 후를 직접 실행해 보는 절차다(테스트 6개). 결과는 리포트의 증거(`evidence/`)와 섞이지 않게 `runs/clean/`에 따로 저장한다(`runs/`는 커밋되지 않는다). **준비를 먼저 하고 1번부터 한 번에 하나씩** 실행한다. 제목의 화살표(▶)를 누르면 명령이 나온다. 리포트의 OutOfMemory는 1번과 2번을 한 번 더 반복해 2회차까지 기록했다. 똑같이 하려면 명령의 폴더 이름만 `run1`에서 `run2`로 바꿔 다시 실행한다. 명령의 자세한 뜻은 [docs/walkthrough.md](docs/walkthrough.md)에 있다.
+
+<details>
+<summary><b>준비. runs/clean 폴더와 터미널 3개</b></summary>
+
+<br>
+
+**① [Mac]** 저장소 폴더(`B4-2`)에서 빈 폴더를 만들고 컨테이너에 연결한다. `docker compose down`은 켜져 있던 `agent-leak` 컨테이너를 지우므로, 그 안에서 하던 작업이 있으면 먼저 끝낸다.
+
+```bash
+mkdir -p runs/clean                       # 먼저 만든다. Docker 가 만들면 root 소유가 되어 쓰지 못할 수 있다
+docker compose down
+EVIDENCE_DIR=./runs/clean docker compose up -d --build
+docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성공
+```
+
+컨테이너의 `/evidence`가 `runs/clean`이다. 전에 실행한 결과가 남아 있으면 폴더 이름을 `runs/clean2`처럼 바꿔 새로 시작한다.
+
+**② 터미널 3개**를 열고 모두 컨테이너에 들어간다.
+
+```bash
+docker exec -it agent-leak bash
+```
+
+| 터미널 | 하는 일 |
+|---|---|
+| **[관제]** | `monitor.sh`로 2초마다 기록한다. 앱이 끝나면 함께 끝난다 |
+| **[확인]** | `top`, `ps`로 기록하고, 스스로 끝나지 않는 앱을 정한 시간 뒤에 종료시킨다 |
+| **[앱]** | 앱을 실행한다 |
+
+테스트마다 **[관제] → [확인] → [앱] 순서**로 붙여 넣는다. 앞의 두 창은 앱이 뜰 때까지 기다리므로, [관제]를 켠 뒤 2분 안에 앱을 실행하면 된다. 세 창이 모두 프롬프트로 돌아오면 다음 테스트로 넘어간다.
+
+</details>
+
+<details>
+<summary><b>1. OutOfMemory, 변경 전</b> (<code>oom_mem256_cpu50_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
+
+**① [관제]**
+
+```bash
+D=/evidence/oom_mem256_cpu50_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/oom_mem256_cpu50_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  top -b -d 5 -n 7 -p $(pgrep -n -x agent-leak-app) > $D/top.log         # 5초마다 7번(약 30초) 기록
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/oom_mem256_cpu50_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** 약 33초 뒤 [앱]에 `SELF-TERMINATED (Memory Limit Exceeded)`와 `exit_code=137`이 나온다. [관제]의 `RSS`는 10MB대에서 260MB대까지 늘어난다.
+
+</details>
+
+<details>
+<summary><b>2. OutOfMemory, 변경 후</b> (<code>oom_mem512_cpu50_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
+
+**① [관제]**
+
+```bash
+D=/evidence/oom_mem512_cpu50_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/oom_mem512_cpu50_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  top -b -d 5 -n 29 -p $(pgrep -n -x agent-leak-app) > $D/top.log        # 5초마다 29번(약 140초) 기록
+  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/oom_mem512_cpu50_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** 약 66초마다 [앱]에 `Memory Cache Flushed`가 나오고 종료되지 않는다. 약 140초 뒤 [확인]이 앱을 끝내면 `exit_code=143`이 나온다.
+
+</details>
+
+<details>
+<summary><b>3. CPU 과점유, 변경 전</b> (<code>cpu_mem512_cpu100_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`
+
+**① [관제]**
+
+```bash
+D=/evidence/cpu_mem512_cpu100_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/cpu_mem512_cpu100_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  top -b -d 0.1 -n 600 -p $(pgrep -n -x agent-leak-app) | grep --line-buffered -E "^top|agent-l" > $D/top.log   # 0.1초마다 약 60초 기록
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/cpu_mem512_cpu100_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** 20~40초 뒤 `Current Load`가 50%를 넘고, [앱]에 `CPU Threshold Violated!`, `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`이 나온다. [확인]은 앱이 끝난 뒤 `Ctrl+C`로 멈춘다(그대로 두어도 약 1분이면 끝난다).
+
+</details>
+
+<details>
+<summary><b>4. CPU 과점유, 변경 후</b> (<code>cpu_mem512_cpu50_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
+
+**① [관제]**
+
+```bash
+D=/evidence/cpu_mem512_cpu50_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/cpu_mem512_cpu50_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  top -b -d 0.1 -n 1400 -p $(pgrep -n -x agent-leak-app) | grep --line-buffered -E "^top|agent-l" > $D/top.log  # 0.1초마다 약 140초 기록
+  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/cpu_mem512_cpu50_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** 부하가 50%에 닿으면 `Starting cooldown`과 함께 내려가고 Watchdog은 나오지 않는다. 약 140초 뒤 [확인]이 앱을 끝내면 `exit_code=143`이 나온다. 0.1초마다 기록하느라 몇 초 더 걸릴 수 있다.
+
+</details>
+
+<details>
+<summary><b>5. Deadlock, 변경 전</b> (<code>deadlock_mem512_cpu50_multitrue_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`
+
+**① [관제]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multitrue_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multitrue_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  sleep 45; PID=$(pgrep -n -x agent-leak-app)
+  {
+    date; ps -ef | grep "[a]gent-leak-app"
+    ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                     # 스레드가 무엇을 기다리는지(WCHAN)
+    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 1차
+    sleep 10; date
+    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 2차(10초 뒤)
+    top -H -b -n 1 -p $PID
+  } > $D/snapshot.txt
+  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multitrue_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** 약 9초 뒤 [앱]에 `Status: BLOCKED`가 두 줄 나오고 멈춘다. [관제]에는 `LOG_IDLE`이 계속 커지다가 `ALERT:HANG`이 나오고 `hang_snapshot.txt`가 저장된다. 약 55초 뒤 [확인]이 앱을 끝낸다(`exit_code=143`). `snapshot.txt`에서 스레드 3개가 모두 `futex_wait`(커널에 따라 `futex_wait_queue`)이고 문맥 전환 수 1차와 2차가 같다.
+
+</details>
+
+<details>
+<summary><b>6. Deadlock, 변경 후</b> (<code>deadlock_mem512_cpu50_multifalse_run1</code>)</summary>
+
+<br>
+
+조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
+
+**① [관제]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multifalse_run1
+mkdir -p $D
+./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
+```
+
+**② [확인]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multifalse_run1
+mkdir -p $D
+{
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
+  sleep 130; PID=$(pgrep -n -x agent-leak-app)
+  {
+    date; ps -ef | grep "[a]gent-leak-app"
+    ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                     # 스레드가 무엇을 기다리는지(WCHAN)
+    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 1차
+    sleep 10; date
+    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 2차(10초 뒤)
+    top -H -b -n 1 -p $PID
+  } > $D/snapshot.txt
+  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
+}
+```
+
+**③ [앱]**
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multifalse_run1
+mkdir -p $D
+rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
+```
+
+✅ **확인:** `BLOCKED` 없이 [앱]의 로그가 계속 나온다. 약 140초 뒤 [확인]이 앱을 끝낸다(`exit_code=143`). `snapshot.txt`에서 워커 2개의 문맥 전환 수가 1차보다 2차에 늘어 있다.
+
+</details>
+
+<details>
+<summary><b>결과 비교와 정리</b></summary>
+
+<br>
+
+**[Mac]** 저장소 폴더에서 테스트 6개의 종료 코드와 생존 시간, 핵심 로그를 모아 본다.
+
+```bash
+grep -H . runs/clean/*/result.txt
+grep -HE "SELF-TERMINATED|WATCHDOG|BLOCKED|Cache Flushed" runs/clean/*/app.log
+```
+
+✅ **확인:** `oom_mem256_cpu50_run1`만 137이고 나머지는 143이다. 143은 CPU 변경 전에서는 Watchdog이, 나머지에서는 [확인]이 종료시킨 것이므로 `app.log`의 `WATCHDOG` 줄로 구분한다. 생존 시간은 초 단위라 [위 표](#test-runs)와 조금 다를 수 있다.
+
+끝나면 원래 폴더(`evidence/`)로 다시 연결한다. `runs/clean/`의 기록은 그대로 남는다.
+
+```bash
+docker compose down && docker compose up -d
+```
+
+</details>
 
 ---
 

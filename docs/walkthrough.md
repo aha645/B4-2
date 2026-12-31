@@ -362,7 +362,7 @@ done | tee evidence/my_healthy/stack.txt
 | 메인 | `join` ← `run_scenario (os_pbl.py:777)` | `join` ← `trigger_deadlock (os_pbl.py:725)` |
 | 3초 뒤 다시 받으면 | 같은 위치지만, 그사이 앱 로그가 새로 써졌다 | 같은 위치이고, 앱 로그도 그대로다 |
 
-예시 결과는 [evidence/stack_compare](../evidence/stack_compare)에 있다(2026-12-25, [정상](../evidence/stack_compare/healthy.txt)과 [Deadlock](../evidence/stack_compare/deadlock.txt)을 각각 앱 시작 20초 뒤에 받음).
+위 표는 2026-12-25에 받은 이전 기록([정상](https://github.com/aha645/B4-2/blob/bcd9701/evidence/stack_compare/healthy.txt), [Deadlock](https://github.com/aha645/B4-2/blob/bcd9701/evidence/stack_compare/deadlock.txt), 이전 커밋)의 내용이다. Deadlock 쪽 스택은 이번 기록의 [hang_snapshot.txt](../evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt)에도 같은 함수와 줄 번호로 남아 있다. WCHAN 이름은 커널에 따라 조금 달라 이번 기록에는 `futex_wait`으로 나온다.
 메인 스레드는 두 상태 모두 `join`에서 워커를 기다리므로 메인만 보고는 구분되지 않는다. 워커가 기다리는 대상을 봐야 한다.
 
 <details>
@@ -386,7 +386,7 @@ do_select                                    futex_wait_queue                   
 docker exec -u root agent-leak bash -c 'PID=$(pgrep -n -x agent-leak-app); for t in /proc/$PID/task/*; do echo "TID ${t##*/} wchan=$(cat $t/wchan) syscall=$(cut -d" " -f1-3 $t/syscall)"; done'
 ```
 
-[실행 결과](../evidence/stack_compare/syscall.txt)는 다음과 같다.
+2026-12-25의 [실행 결과](https://github.com/aha645/B4-2/blob/bcd9701/evidence/stack_compare/syscall.txt)(이전 커밋)는 다음과 같다.
 - 정상 워커는 `270 0x0 0x0`이다. 감시할 파일이 0개인 `select`라서 제한 시간만 기다린다. 파이썬 3.10의 `time.sleep()`이 이렇게 동작하므로 `os_pbl.py:602`, `:644`는 `time.sleep`으로 보인다(소스로 확인하지는 않았다).
 - Deadlock 워커는 `202 주소 0x189`, 즉 그 주소의 락이 풀리기를 기다리는 `futex`다. 두 워커의 주소가 `0x34190900`과 `0x3415dcc0`으로 서로 다르다. 각자 상대가 쥔 다른 락(`Socket_Pool_B`, `Shared_Memory_A`)을 기다린다는 뜻이다.
 - 메인 스레드는 두 상태 모두 `futex`다. `join`이 "워커가 끝났는지"를 락으로 기다리기 때문이다.
