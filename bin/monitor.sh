@@ -37,7 +37,7 @@
 #   ALERT:MEM_GROWTH  최근 5회 측정 동안 RSS 가 줄지 않고 초당 1MB 넘게 늘었다(누수 의심)
 #   ALERT:CPU_HIGH    LOAD 가 CPU_WARN%(기본 45, Watchdog 기준 50% 의 90%) 이상. LOAD 가 없으면 CPU_MAX 로 판정
 #                     (Watchdog 은 CpuWorker 의 부하만 본다. 메모리 정리 같은 다른 작업의 순간 CPU 로 경보하지 않는다)
-#                     관제 시작 후 WARMUP_SEC 초(기본 5) 동안은 판정하지 않는다(앱 시작 직후의 순간 CPU 제외)
+#                     앱을 찾은 뒤 WARMUP_SEC 초(기본 5) 동안은 판정하지 않는다(앱 시작 직후의 순간 CPU 제외)
 #   ALERT:HANG        LOG_IDLE 이 HANG_SEC 초(기본 10) 이상이고, 같은 시간 동안 모든 스레드의 문맥 전환(ctxt)이 0회
 #                     → 스냅샷폴더/hang_snapshot.txt 에 ps -L, ctxt, top -H, 앱 로그 끝부분, 스레드 스택(py-spy)을 자동 저장
 #                     켜진 뒤에는 앱 로그가 다시 써질 때만 RESOLVED 로 푼다(py-spy 가 붙으면 문맥 전환이 생기기 때문)
@@ -75,7 +75,8 @@ HANG_SEC="${HANG_SEC:-10}"         # HANG 기준(초). 정상 실행의 LOG_IDLE
 WARMUP_SEC="${WARMUP_SEC:-5}"      # CPU_HIGH 를 판정하지 않는 시작 직후 시간(초). 앱이 뜨는 순간 CPU_MAX 가 51%까지 올랐다
 
 # 간격을 나노초로 바꿔 둔다. 0.1초 측정을 이 시간만큼 반복한 뒤 한 줄을 기록한다.
-INTERVAL_NS=$(awk -v i="$INTERVAL" 'BEGIN { printf "%d", i * 1000000000 }')
+#   %d 가 아니라 %.0f 를 쓴다. 이미지의 awk(mawk)는 %d 로 2147483647 까지만 출력해, 간격을 3초로 줘도 약 2.1초가 된다.
+INTERVAL_NS=$(awk -v i="$INTERVAL" 'BEGIN { printf "%.0f", i * 1000000000 }')
 
 # 앱이 뜰 때까지 기다린다. 앱이 30초 만에 끝나기도 해서, 관제를 먼저 켜 두어야 처음부터 기록된다.
 # 앱은 부모(압축 해제용)가 먼저 뜨고 잠시 뒤 자식(실제 작업)이 생긴다. 하나만 있을 때 고르면
@@ -92,6 +93,7 @@ until [ "$(pgrep -c -x -- "$APP_NAME")" -ge 2 ]; do
 done
 # -n: 가장 나중에 시작된 것 하나, 즉 자식을 고른다.
 pid=$(pgrep -n -x -- "$APP_NAME") || { echo "[ERROR] $APP_NAME is not running" >&2; exit 1; }
+found_at=$SECONDS                  # 앱을 찾은 시각. 관제를 먼저 켜고 기다린 시간은 WARMUP_SEC 에 넣지 않는다
 echo "[INFO] monitoring PID $pid (snapshots: $SNAP_DIR)" >&2
 
 # 앱이 실행될 때 받은 MEMORY_LIMIT 을 앱의 환경변수(/proc/PID/environ)에서 읽는다.
@@ -137,7 +139,9 @@ sample() {
     #         cpu  900000 1000 300000 149000000 876543 0 157024 0 0 0
     #         cpu0 28125 31 9375 ...
     #       → s="151234567 149876543"
-    s=$(awk '/^cpu /{ for (i = 2; i <= 9; i++) t += $i; print t, $5 + $6 }' /proc/stat)
+    #   print 대신 printf "%.0f" 를 쓰는 이유는 아래 run_ns 와 같다. 컴퓨터를 오래 켜 두어 합이 2147483647 을 넘으면
+    #   print 는 3e+09 처럼 줄여 써서 SYS_CPU 가 틀린다
+    s=$(awk '/^cpu /{ for (i = 2; i <= 9; i++) t += $i; printf "%.0f %.0f\n", t, $5 + $6 }' /proc/stat)
     read -r u _ < /proc/uptime         # 부팅 후 경과 시간(초, 소수 둘째 자리). 예) "5012.34 160000.00" → u=5012.34
     #                                    둘째 값(160000.00)은 모든 코어가 쉰 시간의 합(초)이라 쓰지 않고 _ 로 버린다
     echo "$p $s $u"
@@ -363,7 +367,7 @@ while :; do
     #   메모리 정리 순간의 급상승(정상 조건에서 66.7%)에도 경보가 켜진다. 소수 비교는 awk 로 한다.
     #   예) LOAD=46.90 → 46.90 >= 45 → 1 / LOAD='-', CPU_MAX=12.3 → 12.3 >= 45 → 0
     hot=$(awk -v m="$cmax_txt" -v l="$load" -v w="$CPU_WARN" 'BEGIN { v = (l != "-") ? l : m; print (v >= w) ? 1 : 0 }')
-    (( SECONDS < WARMUP_SEC )) && hot=0   # 관제 시작 직후는 판정하지 않는다(SECONDS 는 관제 시작부터 센다)
+    (( SECONDS - found_at < WARMUP_SEC )) && hot=0   # 앱을 찾은 직후는 판정하지 않는다
     alert CPU_HIGH "$hot" "CPU_MAX:${cmax_txt}% LOAD:${load}% >= ${CPU_WARN}%"
 
     # HANG: 문맥 전환 수가 바뀌면 그 시각을 기억한다. 로그도 멈추고 전환도 HANG_SEC 초 동안 없으면 경보.

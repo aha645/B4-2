@@ -31,7 +31,7 @@
 | 대상 | 계획 | 실제 구현 | 바꾼 이유 |
 |---|---|---|---|
 | CPU 측정 | `/proc/PID/stat`을 0.1초마다 읽기 | `/proc/PID/task/*/schedstat`을 0.1초마다 읽기 | `stat`은 0.01초 단위라 0.1초 구간에서는 약 10% 단위로 거칠다. `schedstat`은 나노초 단위다 |
-| CPU 판정 | 최댓값 **또는** `Current Load` ≥ 45% | `LOAD`가 있으면 `LOAD`만, 없을 때만 `CPU_MAX`. 시작 후 5초는 판정하지 않음 | 처음 계획대로 하자 메모리 정리 순간과 앱 시작 직후에 오탐이 났다(아래 검증) |
+| CPU 판정 | 최댓값 **또는** `Current Load` ≥ 45% | `LOAD`가 있으면 `LOAD`만, 없을 때만 `CPU_MAX`. 앱을 찾은 뒤 5초는 판정하지 않음 | 처음 계획대로 하자 메모리 정리 순간과 앱 시작 직후에 오탐이 났다(아래 검증) |
 | CPU 주의 | 3회 연속 상승 | 넣지 않음 | 처음 검증(2026-12-22)에서는 45% 경고만으로 종료 6.4초 전에 알려 넣지 않았다. 2026-12-23 재실행에서는 9회 중 4회가 경고 없이 종료되어 보완이 필요하다(아래 한계) |
 | Deadlock 자동 저장 | `ps -L`, `top -H`, `py-spy dump` | `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, `py-spy dump`(`sudo -n py-spy dump --pid PID --native`) | `py-spy`는 root 권한이 필요한데 관제는 `agent` 계정으로 돈다. 처음에는 명령만 안내했고, 2026-12-23에 `py-spy dump`만 `sudo`로 root 실행을 허용했다(아래 "스택 자동 저장") |
 | 종료 | 마지막 로그 20줄과 종료 코드 저장 | `ALERT:EXIT`에 앱 로그의 마지막 1줄만 붙임 | 종료 코드는 앱을 실행한 셸만 알 수 있다. 앱의 전체 출력은 `script`로 `app.log`에 따로 저장되므로, 처음에 함께 저장하던 마지막 20줄(`exit_last_log.txt`)은 중복이라 2026-12-23에 뺐다 |
@@ -44,11 +44,11 @@
 |---|---|
 | `MEM_HIGH` | RSS ≥ 앱의 `MEMORY_LIMIT` × 80%. 한도는 앱의 환경변수(`/proc/PID/environ`)에서 읽으므로 관제 터미널에서 따로 정하지 않아도 된다 |
 | `MEM_GROWTH` | 최근 5회 측정 동안 RSS가 한 번도 줄지 않았고 초당 1MB 넘게 늘었다 |
-| `CPU_HIGH` | 앱 로그의 `Current Load`(`LOAD`) ≥ 45%. `LOAD`가 없을 때만 `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간)로 판정한다. 관제 시작 후 5초(`WARMUP_SEC`)는 판정하지 않는다 |
+| `CPU_HIGH` | 앱 로그의 `Current Load`(`LOAD`) ≥ 45%. `LOAD`가 없을 때만 `CPU_MAX`(간격 안을 0.1초씩 나눠 잰 값 중 최댓값, `/proc/PID/task/*/schedstat`의 나노초 단위 실행 시간)로 판정한다. 앱을 찾은 뒤 5초(`WARMUP_SEC`)는 판정하지 않는다 |
 | `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, 스레드 스택(`py-spy`)을 `hang_snapshot.txt`에 저장. 켜진 뒤에는 앱 로그가 다시 써질 때만 푼다 |
 | `EXIT` | 프로세스가 사라지면 앱 로그의 마지막 줄을 경보에 붙인다. 이 줄로 장애 종류가 구분된다 |
 
-2026-12-23에 지금의 `monitor.sh`로 네 조건을 한 컨테이너에서 차례로 실행해 확인했다([alert_oom](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_oom), [alert_cpu](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_cpu), [alert_deadlock](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_deadlock), [alert_healthy](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_healthy)). 각 1회다.
+2026-12-23에 당시의 `monitor.sh`로 네 조건을 한 컨테이너에서 차례로 실행해 확인했다([alert_oom](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_oom), [alert_cpu](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_cpu), [alert_deadlock](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_deadlock), [alert_healthy](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_healthy)). 각 1회다.
 
 | 조건 | 경보(시각) | 장애 시각 | 의미 |
 |---|---|---|---|
@@ -61,7 +61,7 @@ CPU 경보는 같은 조건의 다른 실행까지 모아 보면 부족했다. �
 
 **검증에서 드러난 한계**
 - CPU는 부하가 3.1초마다 최대 10%p 가까이 오르므로, 45% 기준으로는 경고 시간이 한 단계(약 3초)뿐이거나 아예 없다. 실제로 9회 중 4회는 경고 없이 종료됐다. 더 일찍 알리려면 기준을 40% 아래로 낮추거나 "3회 연속 상승" 주의를 추가해야 한다.
-- 처음에는 `CPU_MAX`와 `LOAD` 중 하나라도 45%를 넘으면 경보했다. 그러자 정상 조건의 메모리 정리 순간(프로세스 전체 `CPU_MAX` 66.7%)과 앱 시작 직후(51.3%)에도 경보가 켜졌다. Watchdog은 CpuWorker의 부하만 보므로 둘 다 실제 위험이 아니었다. 그래서 `LOAD`를 우선하고 시작 후 5초는 판정하지 않게 바꿨다.
+- 처음에는 `CPU_MAX`와 `LOAD` 중 하나라도 45%를 넘으면 경보했다. 그러자 정상 조건의 메모리 정리 순간(프로세스 전체 `CPU_MAX` 66.7%)과 앱 시작 직후(51.3%)에도 경보가 켜졌다. Watchdog은 CpuWorker의 부하만 보므로 둘 다 실제 위험이 아니었다. 그래서 `LOAD`를 우선하고 앱 시작 직후 5초는 판정하지 않게 바꿨다. 처음에는 이 5초를 관제를 켠 때부터 세어, 관제를 먼저 켜고 기다리면 효과가 없었다. 2026-12-31에 앱을 찾은 때부터 세도록 고쳤다(본문 기록 8회는 고치기 전의 것이지만, 이 때문에 잘못 울린 경보는 없다).
 - 반대로 CpuWorker가 없는 상태에서 다른 작업이 CPU를 오래 쓰면, `LOAD`가 남아 있는 한 `CPU_HIGH`로는 잡지 못한다. 그런 경우는 평균값 `CPU`를 함께 본다.
 - 0.1초 측정 때문에 관제 자체가 초당 약 40번 명령을 실행한다. 이 값은 `SYS_CPU`에 포함된다.
 - 종료 코드는 앱을 실행한 셸만 알 수 있다. `ALERT:EXIT`에는 앱 로그의 마지막 줄만 붙이고, 종료 코드는 앱 터미널의 `exit_code=`로 확인한다.
