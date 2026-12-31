@@ -1,8 +1,8 @@
 # docker-compose.yml - 이미지를 어떤 설정으로 실행할지 적은 파일
 #
-#   docker-compose up -d --build   빌드하고 백그라운드로 실행
-#   docker-compose ps              상태 확인
-#   docker-compose down            컨테이너 삭제(evidence/ 의 기록은 호스트에 남는다)
+#   docker compose up -d --build   빌드하고 백그라운드로 실행
+#   docker compose ps              상태 확인
+#   docker compose down            컨테이너 삭제(evidence/ 의 기록은 호스트에 남는다)
 #
 # YAML 은 들여쓰기로 포함 관계를 나타내므로 공백의 개수가 중요하다.
 
@@ -40,6 +40,6 @@ services:
 
     # "호스트 폴더:컨테이너 폴더"(bind mount). 실험 기록이 호스트 폴더에 바로 저장된다.
     # 기본은 저장소의 evidence/(리포트 증거가 들어 있음). 빈 폴더에서 시작하려면
-    #   mkdir -p runs/새폴더 && EVIDENCE_DIR=./runs/새폴더 docker-compose up -d --build
+    #   mkdir -p runs/새폴더 && EVIDENCE_DIR=./runs/새폴더 docker compose up -d --build
     volumes:
       - ${EVIDENCE_DIR:-./evidence}:/evidence
