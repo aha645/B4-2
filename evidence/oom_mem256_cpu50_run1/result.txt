@@ -1,0 +1,4 @@
+MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
+survived_sec=32.7
+ended_by=app
+exit_code=137

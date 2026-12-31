@@ -225,7 +225,7 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
 time script -qefc ./agent-leak-app /evidence/my_cpu/app.log; echo "exit_code=$?"
 ```
 
-**④ 20~37초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다. 지금까지 7회 실행에서 21.1~36.7초).
+**④ 20~40초 기다린다.** 앱이 스스로 종료된다(시간은 매번 다르다. 지금까지 21.1~39.7초).
 
 ✅ **확인:** [앱] `Current Load`가 50%를 넘은 직후 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`. [관제] 종료 뒤 `ALERT:EXIT`. 부하가 45~50% 사이를 한 번 거치면 그 직후 `ALERT:CPU_HIGH`도 나온다(45% 아래에서 한 번에 50%를 넘으면 나오지 않는다. 9회 중 5회만 나왔다)
 
@@ -455,26 +455,26 @@ docker compose down
 
 ## 1. 관찰 개요
 
-기준 조건에서는 시작 직후 `Scheduler`가 Thread-A, B, C를 번갈아 실행한다. 이 로그의 시각과 진행률로 실행 순서와 교체 주기를 분석했다([app.log](../evidence/healthy/app.log)).
+기준 조건에서는 시작 직후 `Scheduler`가 Thread-A, B, C를 번갈아 실행한다. 이 로그의 시각과 진행률로 실행 순서와 교체 주기를 분석했다([app.log](../evidence/deadlock_mem512_cpu50_multifalse_run1/app.log)).
 
 ## 2. 증거 자료
 
 ```text
-18:37:44,344 [Thread-A] Task Started. Calculating... (20%)
-18:37:44,394 [Thread-A] Calculating... (40%)
-18:37:44,445 [Thread-A] Preempted. Progress saved at (40%)
-18:37:44,495 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
-18:37:44,546 [Thread-B] Calculating... (40%)
-18:37:44,596 [Thread-B] Preempted. Progress saved at (40%)
-18:37:44,647 [Thread-C] Task Started. Calculating... (20%)
+15:42:11,845 [Thread-A] Task Started. Calculating... (20%)
+15:42:11,896 [Thread-A] Calculating... (40%)
+15:42:11,946 [Thread-A] Preempted. Progress saved at (40%)
+15:42:11,997 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
+15:42:12,049 [Thread-B] Calculating... (40%)
+15:42:12,101 [Thread-B] Preempted. Progress saved at (40%)
+15:42:12,152 [Thread-C] Task Started. Calculating... (20%)
   ...
-18:37:44,799 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
+15:42:12,306 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
 ```
 
 | 바퀴 | A | B | C | 다음 작업이 시작되기까지 |
 |---|---|---|---|---|
-| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 151ms |
-| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 152ms |
+| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 152~155ms |
+| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 153~154ms |
 | 3 | 80 → 100% | 80 → 100% | 80 → 100% | 51ms(남은 작업이 한 단계뿐) |
 
 ## 3. 패턴 분석 및 결론

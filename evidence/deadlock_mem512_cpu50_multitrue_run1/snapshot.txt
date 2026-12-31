@@ -1,0 +1,47 @@
+$ ps -ef | grep agent-leak-app
+agent         25       8  0 15:41 ?        00:00:00 script -qefc ./agent-leak-app /dev/null
+agent         27      25  0 15:41 pts/0    00:00:00 sh -c ./agent-leak-app
+agent         29      27  0 15:41 pts/0    00:00:00 ./agent-leak-app
+agent         39      29  0 15:41 pts/0    00:00:00 ./agent-leak-app
+
+$ ss -ltn
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*          
+
+$ 앱 로그의 마지막 기록 시각과 현재 시각
+2026-12-31 15:41:15.307626059 +0900 /var/log/agent-app/agent_app.log
+2026-12-31 15:41:54 (now)
+
+$ ps -L (1차)
+2026-12-31 15:41:54
+    PID     TID STAT %CPU     TIME WCHAN                COMMAND
+     39      39 SNl+  0.1 00:00:00 futex_wait           agent-leak-app
+     39     810 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+     39     811 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+TID 39 voluntary_ctxt_switches: 18 nonvoluntary_ctxt_switches: 2 
+TID 810 voluntary_ctxt_switches: 4 nonvoluntary_ctxt_switches: 2 
+TID 811 voluntary_ctxt_switches: 7 nonvoluntary_ctxt_switches: 2 
+VmRSS:	   13104 kB
+
+$ ps -L (2차, 10초 뒤)
+2026-12-31 15:42:04
+    PID     TID STAT %CPU     TIME WCHAN                COMMAND
+     39      39 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+     39     810 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+     39     811 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+TID 39 voluntary_ctxt_switches: 18 nonvoluntary_ctxt_switches: 2 
+TID 810 voluntary_ctxt_switches: 4 nonvoluntary_ctxt_switches: 2 
+TID 811 voluntary_ctxt_switches: 7 nonvoluntary_ctxt_switches: 2 
+VmRSS:	   13104 kB
+
+$ top -H
+top - 15:42:04 up  2:07,  0 users,  load average: 0.01, 0.02, 0.00
+Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  4.3 us,  5.4 sy,  0.0 ni, 90.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  16064.1 total,  14925.4 free,    951.5 used,    187.2 buff/cache
+MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  14850.1 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+     39 agent     30  10  170620  13104   4480 S   0.0   0.1   0:00.05 agent-l+
+    810 agent     30  10  170620  13104   4480 S   0.0   0.1   0:00.00 agent-l+
+    811 agent     30  10  170620  13104   4480 S   0.0   0.1   0:00.00 agent-l+
