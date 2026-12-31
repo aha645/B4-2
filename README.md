@@ -4,7 +4,7 @@
 
 - 본문의 수치와 로그는 2026-12-31에 [`bin/monitor.sh`](bin/monitor.sh)로 관제하며 처음부터 **한 번에 하나씩 차례로** 실행한 8회의 기록이다. 원본은 [evidence/](evidence/)에 있다.
 - 실행 환경: Mac(코어 6개)의 OrbStack, Docker 컨테이너(Ubuntu 22.04) 하나, 메모리 상한 1GB, CPU 한도 2코어(`cpus: 2`)
-- 직접 실행해 보려면 [실행해보기](#try-it)를 본다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
+- 직접 실행해 보려면 [실행해보기](#try-it)를, 로그로 스케줄링 알고리즘을 추론한 보너스는 [맨 끝](#bonus)을 본다. 질문과 답변, 운영 개선, 부록, 한계는 [docs/](docs/)에 있다.
 
 <a id="deliverables"></a>
 
@@ -174,7 +174,7 @@ docker exec -it agent-leak bash
 | 터미널 | 하는 일 |
 |---|---|
 | **[관제]** | `monitor.sh`로 2초마다 기록한다. 앱이 끝나면 함께 끝난다 |
-| **[확인]** | `top`, `ps`로 기록한다(CPU 테스트는 `cpu_burst.sh`도 함께). 앱이 끝나면 함께 끝난다 |
+| **[확인]** | `top`, `ps`로 기록한다(CPU 테스트는 `cpu_burst.sh`도 함께). 1~4번은 앱이 끝나면 함께 끝난다. 5번과 6번은 상태를 저장한 뒤 이 창에서 앱을 종료한다 |
 | **[앱]** | 앱을 실행한다 |
 
 각 테스트의 **번호 순서대로** 붙여 넣는다. [관제]는 앱이 뜰 때까지 최대 2분 기다리므로, 켠 뒤 2분 안에 [앱]을 실행한다.
@@ -946,7 +946,7 @@ Killed
 
 ### 어떤 환경변수를 어떻게 조정했는가
 
-`MEMORY_LIMIT`을 256에서 **512**로 올렸다(앱이 안내하는 권장값 `Recommend Over 256MB` 이상). 나머지 변수는 그대로 두었다.
+`MEMORY_LIMIT`을 256에서 **512**로 올렸다(앱이 안내하는 권장값 `Recommend Over 256MB`, 즉 256MB 초과). 나머지 변수는 그대로 두었다.
 
 ```bash
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
@@ -996,7 +996,6 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 - 쌓인 데이터를 한도 도달 전에 주기적으로 해제한다.
 - 할당하기 **전에** 한도를 검사한다. 지금은 할당한 뒤에 검사해 한도를 최대 25MB 가까이 넘는다.
 - 권장값을 넘지 못하는 `MEMORY_LIMIT`(256 이하)은 경고에 그치지 말고 부팅 단계에서 막는다.
-- 한도의 80% 같은 지점에서 미리 경고해 대응할 시간을 확보한다(`monitor.sh`의 `MEM_HIGH`, `MEM_GROWTH` 경보가 이 역할을 한다).
 
 ---
 
@@ -1056,9 +1055,16 @@ Terminated
 ① **급상승 순간** ([top.log](evidence/cpu_mem512_cpu100_run1/top.log)) 화면 간격을 0.1초로 줄여 기록했다.
 
 ```bash
-# -b 글자로 출력  -d 0.1 화면 간격(초)  -n 최대 횟수  -p 대상 프로세스
 top -b -d 0.1 -n 3000 -p 36865 | grep --line-buffered -E "^top|agent-l" > top.log
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `top -b -d 0.1 -n 3000 -p 36865`: 프로세스 36865의 상태(`-p`)를 0.1초마다(`-d 0.1`) 글자로(`-b`) 출력한다. `-n 3000`은 최대 3000번까지 찍는다는 뜻이다.
+- `| grep --line-buffered -E "^top|agent-l" > top.log`: 시각 줄과 앱 줄만 골라 `top.log`에 저장한다. `--line-buffered`는 한 줄씩 바로 저장하는 옵션이다.
+
+</details>
 
 종료 직전의 연속된 화면 10개를 펼치면, 0%이던 CPU가 마지막 칸에서 갑자기 50%로 뛴다.
 
@@ -1422,8 +1428,6 @@ def worker_with_timeout(first, second):
 ```
 
 두 방식을 각각 두 스레드로 돌려 확인했다. ①은 2만 번씩, ②는 일부러 한 스레드는 A → B, 다른 스레드는 B → A로 잡게 하고(제한 시간 0.05초) 2천 번씩 실행했다. 둘 다 멈추지 않고 끝났다.
-
-- 프로세스가 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 문맥 전환 수가 함께 10초 넘게 멈추면 알리고 스택까지 저장하는 `HANG` 경보를 넣었다([4.1 관제 개선](docs/operations.md#ops-4-1)).
 
 ---
 
