@@ -48,7 +48,7 @@
 | `HANG` | `LOG_IDLE` ≥ 10초 **그리고** 10초 동안 모든 스레드의 문맥 전환(`ctxt`) 합이 그대로. 켜지는 순간 `ps -L`, `ctxt`, `top -H`, 앱 로그 끝부분, 스레드 스택(`py-spy`)을 `hang_snapshot.txt`에 저장. 켜진 뒤에는 앱 로그가 다시 써질 때만 푼다 |
 | `EXIT` | 프로세스가 사라지면 앱 로그의 마지막 줄을 경보에 붙인다. 이 줄로 장애 종류가 구분된다 |
 
-2026-12-23에 지금의 `monitor.sh`로 네 조건을 한 컨테이너에서 차례로 실행해 확인했다([alert_oom](../evidence/alert_oom), [alert_cpu](../evidence/alert_cpu), [alert_deadlock](../evidence/alert_deadlock), [alert_healthy](../evidence/alert_healthy)). 각 1회다.
+2026-12-23에 지금의 `monitor.sh`로 네 조건을 한 컨테이너에서 차례로 실행해 확인했다([alert_oom](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_oom), [alert_cpu](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_cpu), [alert_deadlock](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_deadlock), [alert_healthy](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_healthy)). 각 1회다.
 
 | 조건 | 경보(시각) | 장애 시각 | 의미 |
 |---|---|---|---|
@@ -78,7 +78,7 @@ CPU 경보는 같은 조건의 다른 실행까지 모아 보면 부족했다. �
 
 처음에는 PID가 숫자인지, `agent-leak-app`인지 확인하는 감싸기 스크립트를 두었다. 하지만 PID는 `monitor.sh`가 직접 찾은 값이고, 이 컨테이너는 혼자 쓰는 실험 환경이라(사용자는 `docker exec -u root`로 언제든 root가 될 수 있다) 검사로 막을 대상이 없어 sudoers 한 줄로 줄였다.
 
-[alert_deadlock_stack](../evidence/alert_deadlock_stack)에서는 마지막 `BLOCKED`(19:08:12.4) 뒤 약 11초에 `HANG`이 켜졌고, 같은 초에 `hang_snapshot.txt`의 `### stack` 부분에 세 스레드의 스택(`os_pbl.py:693`, `:712`, `:725`)이 저장되었다. 2026-12-23 재실행의 Deadlock 7회 모두 같은 스택이 저장되었다.
+[alert_deadlock_stack](https://github.com/aha645/B4-2/tree/b58abfa/evidence/alert_deadlock_stack)에서는 마지막 `BLOCKED`(19:08:12.4) 뒤 약 11초에 `HANG`이 켜졌고, 같은 초에 `hang_snapshot.txt`의 `### stack` 부분에 세 스레드의 스택(`os_pbl.py:693`, `:712`, `:725`)이 저장되었다. 2026-12-23 재실행의 Deadlock 7회 모두 같은 스택이 저장되었다.
 
 처음 넣었을 때는 `HANG`이 2초 뒤 `RESOLVED`로 풀렸다가 12초 뒤 다시 켜지기를 반복했다. `py-spy`가 스택을 읽으려고 스레드를 잠깐 멈추면(ptrace) 문맥 전환 수가 늘어나, 관제가 이를 "다시 움직였다"로 본 것이다. 그래서 한 번 켜진 `HANG`은 앱 로그가 다시 써질 때만 풀도록 고쳤다. 고친 뒤에는 7회 모두 `HANG`이 한 번만 켜졌다. 허용한 형태가 아닌 다음 시도는 `agent` 계정에서 거절되었다.
 
@@ -126,7 +126,7 @@ Deadlock을 가장 치명적으로 본 이유는 **"멈췄다는 사실 자체�
 
 ## 4.3 동시 장애의 우선순위와 대응 순서
 
-**실험: 나쁜 조건을 함께 주면 무엇이 일어나는가** (각 1회, [combined](../evidence/combined), [combined_cpu_dl](../evidence/combined_cpu_dl))
+**실험: 나쁜 조건을 함께 주면 무엇이 일어나는가** (각 1회, [combined](https://github.com/aha645/B4-2/tree/b58abfa/evidence/combined), [combined_cpu_dl](https://github.com/aha645/B4-2/tree/b58abfa/evidence/combined_cpu_dl))
 
 | 조건(MEM / CPU / THREAD) | 실제로 일어난 일 | 생존 시간 | 종료 코드 |
 |---|---|---:|---:|

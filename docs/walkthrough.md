@@ -60,7 +60,7 @@ docker ps
 
 **깨끗한 상태로 시작하려면(선택)**
 
-컨테이너의 `/evidence`는 저장소의 `evidence/` 폴더를 그대로 연결한 것(bind mount)이라, 처음부터 리포트 증거(`manual_*`, `alert_*`, 그래프 SVG 등)가 보인다. 1부의 명령은 새 폴더 `my_*`에만 쓰므로 그대로 따라 해도 섞이지 않는다. 기존 기록이 아예 보이지 않는 빈 폴더에서 시작하고 싶으면 연결할 폴더를 바꾼다.
+컨테이너의 `/evidence`는 저장소의 `evidence/` 폴더를 그대로 연결한 것(bind mount)이라, 처음부터 리포트 증거(`oom_mem*`, `cpu_mem*`, `deadlock_mem*`, 그래프 SVG 등)가 보인다. 1부의 명령은 새 폴더 `my_*`에만 쓰므로 그대로 따라 해도 섞이지 않는다. 기존 기록이 아예 보이지 않는 빈 폴더에서 시작하고 싶으면 연결할 폴더를 바꾼다.
 
 ```bash
 # 빈 폴더를 먼저 만든다. 없는 폴더를 Docker가 만들면 root 소유가 되어 agent 계정이 쓰지 못한다
@@ -460,22 +460,22 @@ docker compose down
 ## 2. 증거 자료
 
 ```text
-15:42:11,845 [Thread-A] Task Started. Calculating... (20%)
-15:42:11,896 [Thread-A] Calculating... (40%)
-15:42:11,946 [Thread-A] Preempted. Progress saved at (40%)
-15:42:11,997 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
-15:42:12,049 [Thread-B] Calculating... (40%)
-15:42:12,101 [Thread-B] Preempted. Progress saved at (40%)
-15:42:12,152 [Thread-C] Task Started. Calculating... (20%)
+16:04:43,511 [Thread-A] Task Started. Calculating... (20%)
+16:04:43,563 [Thread-A] Calculating... (40%)
+16:04:43,614 [Thread-A] Preempted. Progress saved at (40%)
+16:04:43,665 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
+16:04:43,717 [Thread-B] Calculating... (40%)
+16:04:43,769 [Thread-B] Preempted. Progress saved at (40%)
+16:04:43,821 [Thread-C] Task Started. Calculating... (20%)
   ...
-15:42:12,306 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
+16:04:43,975 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
 ```
 
 | 바퀴 | A | B | C | 다음 작업이 시작되기까지 |
 |---|---|---|---|---|
-| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 152~155ms |
-| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 153~154ms |
-| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 51ms(남은 작업이 한 단계뿐) |
+| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 154~156ms |
+| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 153~156ms |
+| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 52ms(남은 작업이 한 단계뿐) |
 
 ## 3. 패턴 분석 및 결론
 

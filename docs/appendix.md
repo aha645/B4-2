@@ -41,44 +41,28 @@
 ## 관제 기록 읽는 법
 
 ```text
-[2026-12-23 19:05:20] PROCESS:agent-leak-app PID:129945 CPU:1.0% SYS_CPU:0.7% MEM:0.33% RSS:213.9MB THR:1 STATE:S LOG_IDLE:1s DISK:1% CPU_MAX:20.4% LOAD:-%
-[2026-12-23 19:05:20] ALERT:MEM_HIGH PID:129945 RSS:213.9MB >= 80% of MEMORY_LIMIT 256MB
+[2026-12-31 15:55:06] PROCESS:agent-leak-app PID:40 CPU:0.5% SYS_CPU:2.6% MEM:1.33% RSS:213.8MB THR:1 STATE:S LOG_IDLE:1s DISK:1% CPU_MAX:9.3% LOAD:-%
+[2026-12-31 15:55:06] ALERT:MEM_HIGH PID:40 RSS:213.8MB >= 80% of MEMORY_LIMIT 256MB
 ```
 
 - `CPU`는 이 프로세스(코어 1개 = 100%), `SYS_CPU`는 시스템 전체(모든 코어 = 100%)의 사용률이다.
-- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 전체 메모리(`/proc/meminfo`의 `MemTotal`, 2026-12-23 기록은 약 64GB, 2026-12-31 기록은 약 16GB)로 나눈 비율이다.
+- `RSS`는 실제 RAM에 올라와 있는 양이고, `MEM`은 이를 시스템 전체 메모리(`/proc/meminfo`의 `MemTotal`, 이번 기록에서는 약 16GB)로 나눈 비율이다.
 - `LOG_IDLE`은 앱이 마지막으로 로그를 남긴 뒤 지난 시간이다.
 - `CPU_MAX`는 간격 안을 0.1초씩 나눠 잰 CPU 중 최댓값이고, `LOAD`는 앱 로그의 마지막 `Current Load`다(없으면 `-`).
 - `ALERT:이름`은 경보가 켜진 순간, `RESOLVED:이름`은 풀린 순간에 한 번씩 나온다. 종류는 [4.1](operations.md#ops-4-1)에 있다.
-- `evidence/`의 기록은 2026-12-23(보조)과 2026-12-31(본문)에 지금과 같은 동작의 `monitor.sh`로 남긴 것이라, 모든 `monitor.log`에 `CPU_MAX`, `LOAD`, `ALERT` 줄이 있다. 줄 사이 간격은 정확히 2초다.
+- 모든 `monitor.log`에 `CPU_MAX`, `LOAD`, `ALERT` 줄이 있다. 줄 사이 간격은 정확히 2초다.
 
 ## evidence/의 기록
 
 | 폴더 | 내용 |
 |---|---|
-| `manual_*` | [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록. 따라 할 때 만들어지는 `my_*`와 비교해 볼 수 있다. `exit_code.txt`에 생존 시간(`real`)과 종료 코드 |
-| `oom_mem*`, `cpu_mem*`, `deadlock_mem*` | **리포트 본문의 기록 8회**(2026-12-31). 폴더 이름의 뜻과 파일 목록은 [README](../README.md#test-runs)에 있다 |
-| `oom_100`, `oom_256_*`, `oom_257`, `cpu_100_*`, `cpu_51`, `cpu_burst_*`, `deadlock_run*` | 2026-12-23의 보조 기록. 경계값(256과 257, 50과 51)과 경보 분석에 쓴다 |
-| `deadlock_stack` | Deadlock 재현 후 root로 `py-spy dump --locals`와 8초 뒤 `--native`로 받은 스레드 스택(`stack.txt`) |
-| `combined`, `combined_cpu_dl` | 나쁜 조건을 둘 이상 함께 준 실험([동시 장애](operations.md#ops-4-3)) |
-| `alert_*` | 경보를 확인하려고 네 조건을 [walkthrough.md](walkthrough.md) 1부의 순서대로 실행한 기록 |
-| `alert_deadlock_stack` | Deadlock 조건에서 `HANG` 경보가 울린 직후 종료한 짧은 기록 |
+| `oom_mem*`, `cpu_mem*`, `deadlock_mem*` | 리포트 본문의 기록 8회(2026-12-31). 폴더 이름의 뜻과 파일 목록은 [README](../README.md#test-runs)에 있다 |
+| `oom.svg`, `cpu.svg`, `deadlock.svg` | 위 기록으로 그린 전후 비교 그래프 |
+| `stack_compare` | 정상과 Deadlock의 스레드 대기 위치를 비교한 기록(2026-12-25). [walkthrough.md](walkthrough.md) 5단계에서 쓴다 |
 
-Deadlock 조건의 모든 폴더에는 `HANG` 경보가 자동으로 저장한 `hang_snapshot.txt`(스레드 상태와 `py-spy` 스택)가 있다.
+8회는 한 컨테이너에서 한 번에 하나씩 차례로 실행했다(약 13분). 관제를 앱보다 먼저 켜고, 앱이 끝난 뒤 다음 테스트를 시작했다. 수집에 쓴 스크립트는 저장소에 넣지 않았다.
 
-본문의 기록 8회는 2026-12-31에 새로 실행했다. 같은 장애는 한 컨테이너에서 차례로, 서로 다른 장애는 컨테이너를 나눠 동시에 실행했다. 수집에 쓴 스크립트는 저장소에 넣지 않았다.
-
-보조 기록은 2026-12-23에 한 컨테이너에서 차례로 실행해 수집했다. 수집에는 [이전 커밋](https://github.com/aha645/B4-2/tree/dd2312b/bin)의 스크립트(`run_all.sh`, `run_case.sh`)를 지금의 `monitor.sh`에 맞게 고쳐 썼다. 관제를 앱보다 먼저 켜고, 경보 스냅샷을 실험 폴더에 저장하게 한 것이 바뀐 점이다. 고친 두 스크립트는 저장소에 넣지 않았다. `burst.log`를 만든 [`cpu_burst.sh`](../bin/cpu_burst.sh)는 고치지 않고 그대로 썼고 `bin/`에 있다.
-반복 실험의 기록에만 있는 파일은 `result.txt`(조건, 생존 시간, 종료 코드)와 `burst.log`(커널의 나노초 단위 CPU 시간으로 잰 0.1초 간격 사용률)이다. 그래프(SVG)는 본문의 기록 8회로 그렸다.
-
-`manual_*`의 결과는 다음과 같다.
-
-| 테스트 | 결과 | 기록 |
-|---|---|---|
-| OutOfMemory | 32.7초, 종료 코드 137 | [manual_oom](../evidence/manual_oom) |
-| CPU 과점유 | 27.3초, 36.7초(2회), 종료 코드 143 | [manual_cpu_run1](../evidence/manual_cpu_run1), [manual_cpu](../evidence/manual_cpu) |
-| Deadlock | 스레드 3개 모두 `futex_wait`, 10초간 전환 0회 | [manual_deadlock](../evidence/manual_deadlock) |
-| 정상(After) | 149.6초 동안 생존, 메모리 정리 2회. 관찰 후 직접 종료 | [manual_healthy](../evidence/manual_healthy) |
+2026-12-23에 실행한 이전 기록은 새 테스트로 바꾸면서 지웠다. [4부](operations.md)의 경보 검증과 동시 장애 실험은 이 이전 기록에 근거하며, 원본은 [이전 커밋](https://github.com/aha645/B4-2/tree/b58abfa/evidence/)에서 볼 수 있다.
 
 <a id="commands"></a>
 

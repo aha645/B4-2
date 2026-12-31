@@ -1,2 +1,0 @@
-real=30.5s
-exit_code=143

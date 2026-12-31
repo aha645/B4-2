@@ -14,8 +14,8 @@
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-31 15:41:06,245 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-31 15:41:06,246 [INFO] Agent listening at port 15034
+2026-12-31 16:00:50,139 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-31 16:00:50,139 [INFO] Agent listening at port 15034
 
 ==================================================
  [ Agent Initiate ] Resource Check 
@@ -27,21 +27,16 @@ Agent READY
  >>> SYSTEM STATUS: STABLE. STARTING WORKLOAD MONITORING...
 ==================================================
 
-2026-12-31 15:41:08,256 [INFO] [CpuWorker] Started. Maximum CPU Limit: 100%
-2026-12-31 15:41:08,256 [INFO] [CpuWorker] Current Load: 5.00%
-2026-12-31 15:41:11,367 [INFO] [CpuWorker] Current Load: 11.87%
-2026-12-31 15:41:14,483 [INFO] [CpuWorker] Current Load: 15.97%
-2026-12-31 15:41:17,601 [INFO] [CpuWorker] Current Load: 18.38%
-2026-12-31 15:41:20,719 [INFO] [CpuWorker] Current Load: 25.19%
-2026-12-31 15:41:23,838 [INFO] [CpuWorker] Current Load: 29.29%
-2026-12-31 15:41:26,955 [INFO] [CpuWorker] Current Load: 30.16%
-2026-12-31 15:41:30,074 [INFO] [CpuWorker] Current Load: 32.88%
-2026-12-31 15:41:33,191 [INFO] [CpuWorker] Current Load: 32.90%
-2026-12-31 15:41:36,304 [INFO] [CpuWorker] Current Load: 34.47%
-2026-12-31 15:41:39,422 [INFO] [CpuWorker] Current Load: 38.17%
-2026-12-31 15:41:42,541 [INFO] [CpuWorker] Current Load: 41.69%
-2026-12-31 15:41:45,658 [INFO] [CpuWorker] Current Load: 50.58%
-2026-12-31 15:41:45,759 [CRITICAL] [CpuWorker] CPU Threshold Violated! (50.58000000000001%).
+2026-12-31 16:00:52,150 [INFO] [CpuWorker] Started. Maximum CPU Limit: 100%
+2026-12-31 16:00:52,150 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-31 16:00:55,268 [INFO] [CpuWorker] Current Load: 9.39%
+2026-12-31 16:00:58,386 [INFO] [CpuWorker] Current Load: 18.92%
+2026-12-31 16:01:01,504 [INFO] [CpuWorker] Current Load: 26.18%
+2026-12-31 16:01:04,619 [INFO] [CpuWorker] Current Load: 34.82%
+2026-12-31 16:01:07,735 [INFO] [CpuWorker] Current Load: 43.60%
+2026-12-31 16:01:10,847 [INFO] [CpuWorker] Current Load: 45.35%
+2026-12-31 16:01:13,965 [INFO] [CpuWorker] Current Load: 51.00%
+2026-12-31 16:01:14,067 [CRITICAL] [CpuWorker] CPU Threshold Violated! (51.0%).
 
 >>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
 
