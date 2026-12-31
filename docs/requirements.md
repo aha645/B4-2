@@ -23,19 +23,19 @@
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 7 | Issue 형식 보고서 3건 | [README 리포트 1~3](../README.md#deliverables) | `sed -n '/^# 리포트 1/,$p' README.md \| grep -E '^\*\*\[Bug\]\|^## [1-4]\. '` | 15줄: `[Bug]` 제목 3개와, 리포트마다 Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification의 4절 |
+| 7 | Issue 형식 보고서 3건 | [README 리포트 1~3](../README.md#deliverables) | `sed -n '/^# 리포트 1/,/^# 보너스/p' README.md \| grep -E '^\*\*\[Bug\]\|^## [1-4]\. '` | 15줄: `[Bug]` 제목 3개와, 리포트마다 Description, Evidence & Logs, Root Cause Analysis, Workaround & Verification의 4절 |
 | 8 | 증거 명시(시각, 핵심 로그, PID) | 리포트 1~3 2-4의 "시각 / PID의 상태 / 출처" 표 | `grep -h "Self-terminating process" evidence/oom_mem256*/app.log` | 1회차와 2회차의 시각과 PID(`40`, `18464`)가 한 줄에 나온다 |
 | 9 | `monitor.sh` 사용법과 주기 | [`bin/monitor.sh`](../bin/monitor.sh) 주석, [관제 기록 읽는 법](appendix.md#monitor-log) | `sed -n '4,6p' bin/monitor.sh` | `사용법: monitor.sh [로그파일] [간격(초)] [스냅샷폴더]`와 예시. 실행하면 2초마다 `[시각] PROCESS:… PID:… CPU:… RSS:… LOG_IDLE:… CPU_MAX:… LOAD:…` 한 줄, 위험 신호가 보이면 `ALERT:` 줄 |
 | 10 | 도구 선택과 옵션 의미 | [확인용 명령어 모음](appendix.md#commands), README [실행해보기](../README.md#try-it)의 "명령 설명" | 읽기 | 명령마다 옵션의 뜻과 "볼 것" |
-| 11 | 진단 흐름(도구 순서, 판단 근거) | 3부 Q14, Q22, [실행해보기 5번](../README.md#try-5) ①~④ | 5번을 따라 한다 | ✅ 확인에 적힌 화면이 나온다 |
+| 11 | 진단 흐름(도구 순서, 판단 근거) | [핵심 질문](qna.md) Q14, Q22, [실행해보기 5번](../README.md#try-5) ①~④ | 5번을 따라 한다 | ✅ 확인에 적힌 화면이 나온다 |
 
 ## 원인 분석 (12~15)
 
 | # | 평가 항목 | 충족 위치 | 확인 명령 | 기대 결과 |
 |---|---|---|---|---|
-| 12 | 메모리 보호 정책과 강제 종료 이유 | 리포트 1 3절 "MemoryGuard의 보호 정책", "강제 종료하는 이유", 3부 Q5 | `grep -h MemoryGuard evidence/oom_mem256*/app.log` | 1회차, 2회차 모두 `(275MB >= 256MB)`에서 `[MemoryGuard]`가 종료를 알린다. 커널이 아니라 설정값을 따르는 앱의 장치다 |
-| 13 | CPU 보호 정책과 과점유 근거 | 리포트 2 3절 "오류가 아닌 보호 조치였다는 근거", 3부 Q9 | `grep -hE "Current Load\|Violated" evidence/cpu_mem512_cpu100_run1/app.log` | 49.78%까지는 계속 실행되고, 50%를 넘은 첫 값(`50.92%`)에서 발동한다 |
-| 14 | 교착상태 조건 | 리포트 3 3절 "4대 조건" 표, 3부 Q13 | `grep -E "ACQUIRED\|WAITING" evidence/deadlock_mem512_cpu50_multitrue_run1/app.log` | 두 스레드가 락을 하나씩 잡은 채(`ACQUIRED … Holding`) 상대의 락을 기다린다(`WAITING … BLOCKED`) |
+| 12 | 메모리 보호 정책과 강제 종료 이유 | 리포트 1 3절 "MemoryGuard의 보호 정책", "강제 종료하는 이유", [핵심 질문](qna.md) Q5 | `grep -h MemoryGuard evidence/oom_mem256*/app.log` | 1회차, 2회차 모두 `(275MB >= 256MB)`에서 `[MemoryGuard]`가 종료를 알린다. 커널이 아니라 설정값을 따르는 앱의 장치다 |
+| 13 | CPU 보호 정책과 과점유 근거 | 리포트 2 3절 "오류가 아닌 보호 조치였다는 근거", [핵심 질문](qna.md) Q9 | `grep -hE "Current Load\|Violated" evidence/cpu_mem512_cpu100_run1/app.log` | 49.78%까지는 계속 실행되고, 50%를 넘은 첫 값(`50.92%`)에서 발동한다 |
+| 14 | 교착상태 조건 | 리포트 3 3절 "4대 조건" 표, [핵심 질문](qna.md) Q13 | `grep -E "ACQUIRED\|WAITING" evidence/deadlock_mem512_cpu50_multitrue_run1/app.log` | 두 스레드가 락을 하나씩 잡은 채(`ACQUIRED … Holding`) 상대의 락을 기다린다(`WAITING … BLOCKED`) |
 | 15 | 순환 대기와 스택 추적 | 리포트 3 2-3 ④, 3절 그림, [4.1 스택 자동 저장](operations.md#ops-4-1) | `grep -A4 '"Worker-Thread' evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt` | 두 워커가 `os_pbl.py:693`, `:712`의 `PyThread_acquire_lock_timed`(락 획득 대기)에서 멈춰 있다 |
 
 ## 개선과 회고 (16~20)
@@ -45,7 +45,7 @@
 | 16 | 관제 개선(탐지 향상, 알림 조건, 샘플링) | [4.1](operations.md#ops-4-1), [`bin/monitor.sh`](../bin/monitor.sh) | `grep -h -E "ALERT\|SNAPSHOT" evidence/*_mem*/monitor.log` | OutOfMemory는 `MEM_GROWTH`·`MEM_HIGH`, CPU는 `CPU_HIGH`, Deadlock은 `HANG`과 `SNAPSHOT saved`, 세 장애 모두 끝에 `EXIT`. 정상 조건에는 `HANG`이 없다 |
 | 17 | 심각도 선정과 예방 기준 | [4.2](operations.md#ops-4-2) | 읽기 | 심각도 기준, 세 장애의 등급(Deadlock S1, OutOfMemory S1, CPU S2), 예방책이 각각 다른 표 |
 | 18 | 동시 장애의 우선순위와 절차 | [4.3](operations.md#ops-4-3) | 읽기 | 나쁜 조건을 함께 줘도 장애가 하나만 드러난다. 4.3에 5단계 대응 순서 표 |
-| 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본 해결 제안"(파이썬 코드 예시), 3부 Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도. `with`로 예외가 나도 락을 놓는 코드와 실행 확인 |
+| 19 | 스레드 안전과 자원 해제 | 리포트 3 4절 "근본적 해결을 위한 추가 제안"(파이썬 코드 예시), [핵심 질문](qna.md) Q17 | 읽기 | 락 획득 순서 고정(A → B), 제한 시간을 넘기면 가진 락을 놓고 재시도. `with`로 예외가 나도 락을 놓는 코드와 실행 확인 |
 | 20 | 회고와 자동화·문서화 개선 | [4.4](operations.md#ops-4-4) | 읽기 | 겪은 문제, 결과, 다음에는 할 일 표. 자동화 보완안과 문서화 개선은 따로 정리 |
 
 앱 자체의 실행 조건 6가지와 그 확인 명령은 [부록](appendix.md#app-conditions)에 있다.
