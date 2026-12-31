@@ -30,8 +30,8 @@
 
 | 장애 | 바꾼 변수 | Before | After |
 |---|---|---|---|
-| OutOfMemory | `MEMORY_LIMIT` 256 → 512 | 1회차, 2회차 모두 32.7초에 강제 종료(137) | 1회차, 2회차 모두 140초 동안 계속 실행 |
-| CPU 과점유 | `CPU_MAX_OCCUPY` 100 → 50 | 24.0초에 Watchdog이 종료(143) | 140초 동안 계속 실행 |
+| OutOfMemory | `MEMORY_LIMIT` 256 → 512 | 1회차 32.7초, 2회차 32.8초에 강제 종료(137) | 1회차, 2회차 모두 140초 동안 계속 실행 |
+| CPU 과점유 | `CPU_MAX_OCCUPY` 100 → 50 | 30.3초에 Watchdog이 종료(143) | 140초 동안 계속 실행 |
 | Deadlock | `MULTI_THREAD_ENABLE` true → false | 약 9초 뒤 멈춤, 프로세스는 남음 | 140초 동안 로그 계속 기록 |
 
 After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라 관찰 후 `kill -TERM`으로 직접 종료시켰다. **과제가 정한 시간이 아니라 직접 정한 값**이다. 512에서는 앱이 약 66초마다 메모리를 비우므로, 이 동작이 두 번 반복되는 것까지 볼 수 있게 140초로 했다. Deadlock의 Before는 약 9초에 멈춘 뒤 50초쯤 더 지켜보려고 60초로 했다.
@@ -44,14 +44,14 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 | 순서 | 장애 | 구분 | 폴더 | 시작 | 생존 시간 | 끝난 이유 | 종료 코드 |
 |---:|---|---|---|---|---:|---|---:|
-| 1 | OutOfMemory 1회차 | Before | [oom_mem256_cpu50_run1](evidence/oom_mem256_cpu50_run1) | 15:54:42 | 32.7초 | 앱(MemoryGuard) | 137 |
-| 2 | OutOfMemory 1회차 | After | [oom_mem512_cpu50_run1](evidence/oom_mem512_cpu50_run1) | 15:55:20 | 140초 이상 | 관찰 종료 | 143 |
-| 3 | OutOfMemory 2회차 | Before | [oom_mem256_cpu50_run2](evidence/oom_mem256_cpu50_run2) | 15:57:46 | 32.7초 | 앱(MemoryGuard) | 137 |
-| 4 | OutOfMemory 2회차 | After | [oom_mem512_cpu50_run2](evidence/oom_mem512_cpu50_run2) | 15:58:24 | 140초 이상 | 관찰 종료 | 143 |
-| 5 | CPU 과점유 | Before | [cpu_mem512_cpu100_run1](evidence/cpu_mem512_cpu100_run1) | 16:00:50 | 24.0초 | 앱(Watchdog) | 143 |
-| 6 | CPU 과점유 | After | [cpu_mem512_cpu50_run1](evidence/cpu_mem512_cpu50_run1) | 16:01:16 | 140초 이상 | 관찰 종료 | 143 |
-| 7 | Deadlock | Before | [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1) | 16:03:37 | 60초 이상(멈춘 채) | 관찰 종료 | 143 |
-| 8 | Deadlock | After | [deadlock_mem512_cpu50_multifalse_run1](evidence/deadlock_mem512_cpu50_multifalse_run1) | 16:04:41 | 140초 이상 | 관찰 종료 | 143 |
+| 1 | OutOfMemory 1회차 | Before | [oom_mem256_cpu50_run1](evidence/oom_mem256_cpu50_run1) | 17:05:36 | 32.7초 | 앱(MemoryGuard) | 137 |
+| 2 | OutOfMemory 1회차 | After | [oom_mem512_cpu50_run1](evidence/oom_mem512_cpu50_run1) | 17:06:14 | 140초 이상 | 관찰 종료 | 143 |
+| 3 | OutOfMemory 2회차 | Before | [oom_mem256_cpu50_run2](evidence/oom_mem256_cpu50_run2) | 17:08:40 | 32.8초 | 앱(MemoryGuard) | 137 |
+| 4 | OutOfMemory 2회차 | After | [oom_mem512_cpu50_run2](evidence/oom_mem512_cpu50_run2) | 17:09:18 | 140초 이상 | 관찰 종료 | 143 |
+| 5 | CPU 과점유 | Before | [cpu_mem512_cpu100_run1](evidence/cpu_mem512_cpu100_run1) | 17:11:44 | 30.3초 | 앱(Watchdog) | 143 |
+| 6 | CPU 과점유 | After | [cpu_mem512_cpu50_run1](evidence/cpu_mem512_cpu50_run1) | 17:12:16 | 140초 이상 | 관찰 종료 | 143 |
+| 7 | Deadlock | Before | [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1) | 17:14:38 | 60초 이상(멈춘 채) | 관찰 종료 | 143 |
+| 8 | Deadlock | After | [deadlock_mem512_cpu50_multifalse_run1](evidence/deadlock_mem512_cpu50_multifalse_run1) | 17:15:41 | 140초 이상 | 관찰 종료 | 143 |
 
 - 앞의 테스트가 끝난 뒤에 다음 테스트를 시작했다. 두 테스트가 겹친 시간은 없다.
 - 종료 코드 143은 SIGTERM이다. CPU의 Before는 앱의 Watchdog이, 나머지는 관찰자가 보냈다. `result.txt`의 `ended_by`로 구분한다.
@@ -100,15 +100,15 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 | 케이스 | 최소 요건 | 리포트 위치 | 핵심 증거 | 원본 |
 |---|---|---|---|---|
-| OutOfMemory | monitor.sh 결과(메모리 상승 수치) | 리포트 1의 2-1 | PID 40의 RSS가 28초 동안 17.9MB → 263.8MB | [monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) |
+| OutOfMemory | monitor.sh 결과(메모리 상승 수치) | 리포트 1의 2-1 | PID 40의 RSS가 28초 동안 18.1MB → 267.9MB | [monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) |
 | | 종료 직전/직후 실행 로그 | 리포트 1의 2-2 | `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED` → `Killed`, 종료 코드 137 | [app.log](evidence/oom_mem256_cpu50_run1/app.log) |
-| | `MEMORY_LIMIT` 변경 전후 비교(최소 2회 실행) | 리포트 1의 4절 | **변경 전(256)**: `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED`, 1회차, 2회차 모두 32.7초에 종료<br>**변경 후(512)**: `Memory Usage Reached Limit (525MB). Starting cleanup...` → `Memory Cache Flushed. Process Stabilized.`, 1회차, 2회차 모두 140초 동안 계속 실행 | **1회차 변경 전(256)** [app.log](evidence/oom_mem256_cpu50_run1/app.log), [monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log), [result.txt](evidence/oom_mem256_cpu50_run1/result.txt)<br>**1회차 변경 후(512)** [app.log](evidence/oom_mem512_cpu50_run1/app.log), [monitor.log](evidence/oom_mem512_cpu50_run1/monitor.log), [result.txt](evidence/oom_mem512_cpu50_run1/result.txt)<br>**2회차 변경 전(256)** [app.log](evidence/oom_mem256_cpu50_run2/app.log), [monitor.log](evidence/oom_mem256_cpu50_run2/monitor.log), [result.txt](evidence/oom_mem256_cpu50_run2/result.txt)<br>**2회차 변경 후(512)** [app.log](evidence/oom_mem512_cpu50_run2/app.log), [monitor.log](evidence/oom_mem512_cpu50_run2/monitor.log), [result.txt](evidence/oom_mem512_cpu50_run2/result.txt) |
-| CPU | CPU 사용률 급상승 구간(top/ps/관제) | 리포트 2의 2-1, 2-3 | `top -d 0.1`에서 0.0% → 50.0%, 관제 `CPU_MAX` 43.0%, 0.1초 실측 50.0% | [top.log](evidence/cpu_mem512_cpu100_run1/top.log), [monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log), [burst.log](evidence/cpu_mem512_cpu100_run1/burst.log) |
-| | 종료 로그(`WATCHDOG… SIGTERM`) | 리포트 2의 2-2 | `CPU Threshold Violated! (51.0%)` → `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, 종료 코드 143 | [app.log](evidence/cpu_mem512_cpu100_run1/app.log) |
-| | `CPU_MAX_OCCUPY` 변경 전후 비교 | 리포트 2의 4절 | **변경 전(100)**: `CPU Threshold Violated!` → `WATCHDOG… (SIGTERM)`, 24.0초에 종료<br>**변경 후(50)**: `Peak reached (50.00%). Starting cooldown...`, 140초 동안 계속 실행 | **변경 전** [app.log](evidence/cpu_mem512_cpu100_run1/app.log), [monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log), [result.txt](evidence/cpu_mem512_cpu100_run1/result.txt)<br>**변경 후** [app.log](evidence/cpu_mem512_cpu50_run1/app.log), [monitor.log](evidence/cpu_mem512_cpu50_run1/monitor.log), [result.txt](evidence/cpu_mem512_cpu50_run1/result.txt) |
-| Deadlock | PID 존재 증거(`ps -ef \| grep …`) | 리포트 3의 2-3 ① | 멈추고 38초 뒤에도 PID 57506이 살아 있음 | [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt) |
-| | CPU/MEM 변화 정체 증거(`top -H`, `ps -L`) | 리포트 3의 2-1, 2-3 ②③ | 스레드 3개 모두 `%CPU 0.0`, `futex_wait`, 10초 동안 문맥 전환 수와 `VmRSS`(16,204kB) 그대로 | [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt), [monitor.log](evidence/deadlock_mem512_cpu50_multitrue_run1/monitor.log) |
-| | 마지막 로그 지점(`WAITING… BLOCKED`) | 리포트 3의 2-2 | `16:03:46` 두 스레드의 `WAITING for … (Status: BLOCKED)` 뒤 로그 없음 | [app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log) |
+| | `MEMORY_LIMIT` 변경 전후 비교(최소 2회 실행) | 리포트 1의 4절 | **변경 전(256)**: `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED`, 1회차 32.7초, 2회차 32.8초에 종료<br>**변경 후(512)**: `Memory Usage Reached Limit (525MB). Starting cleanup...` → `Memory Cache Flushed. Process Stabilized.`, 1회차, 2회차 모두 140초 동안 계속 실행 | **1회차 변경 전(256)** [app.log](evidence/oom_mem256_cpu50_run1/app.log), [monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log), [result.txt](evidence/oom_mem256_cpu50_run1/result.txt)<br>**1회차 변경 후(512)** [app.log](evidence/oom_mem512_cpu50_run1/app.log), [monitor.log](evidence/oom_mem512_cpu50_run1/monitor.log), [result.txt](evidence/oom_mem512_cpu50_run1/result.txt)<br>**2회차 변경 전(256)** [app.log](evidence/oom_mem256_cpu50_run2/app.log), [monitor.log](evidence/oom_mem256_cpu50_run2/monitor.log), [result.txt](evidence/oom_mem256_cpu50_run2/result.txt)<br>**2회차 변경 후(512)** [app.log](evidence/oom_mem512_cpu50_run2/app.log), [monitor.log](evidence/oom_mem512_cpu50_run2/monitor.log), [result.txt](evidence/oom_mem512_cpu50_run2/result.txt) |
+| CPU | CPU 사용률 급상승 구간(top/ps/관제) | 리포트 2의 2-1, 2-3 | `top -d 0.1`에서 0.0% → 50.0%, 관제 `CPU_MAX` 46.9%, 0.1초 실측 50.5% | [top.log](evidence/cpu_mem512_cpu100_run1/top.log), [monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log), [burst.log](evidence/cpu_mem512_cpu100_run1/burst.log) |
+| | 종료 로그(`WATCHDOG… SIGTERM`) | 리포트 2의 2-2 | `CPU Threshold Violated! (50.919999999999995%)` → `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, 종료 코드 143 | [app.log](evidence/cpu_mem512_cpu100_run1/app.log) |
+| | `CPU_MAX_OCCUPY` 변경 전후 비교 | 리포트 2의 4절 | **변경 전(100)**: `CPU Threshold Violated!` → `WATCHDOG… (SIGTERM)`, 30.3초에 종료<br>**변경 후(50)**: `Peak reached (50.00%). Starting cooldown...`, 140초 동안 계속 실행 | **변경 전** [app.log](evidence/cpu_mem512_cpu100_run1/app.log), [monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log), [result.txt](evidence/cpu_mem512_cpu100_run1/result.txt)<br>**변경 후** [app.log](evidence/cpu_mem512_cpu50_run1/app.log), [monitor.log](evidence/cpu_mem512_cpu50_run1/monitor.log), [result.txt](evidence/cpu_mem512_cpu50_run1/result.txt) |
+| Deadlock | PID 존재 증거(`ps -ef \| grep …`) | 리포트 3의 2-3 ① | 멈추고 39초 뒤에도 PID 58351이 살아 있음 | [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt) |
+| | CPU/MEM 변화 정체 증거(`top -H`, `ps -L`) | 리포트 3의 2-1, 2-3 ②③ | 스레드 3개 모두 `%CPU 0.0`, `futex_wait`, 10초 동안 문맥 전환 수와 `VmRSS`(16,408kB) 그대로 | [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt), [monitor.log](evidence/deadlock_mem512_cpu50_multitrue_run1/monitor.log) |
+| | 마지막 로그 지점(`WAITING… BLOCKED`) | 리포트 3의 2-2 | `17:14:47` 두 스레드의 `WAITING for … (Status: BLOCKED)` 뒤 로그 없음 | [app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log) |
 | | 스레드/락 대기 추론 근거 | 리포트 3의 2-3 ③④, 3절 | 락 대기(`futex_wait`)로 잠든 스레드, 순환 대기 그림, 교착상태 4대 조건 | [app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log), [hang_snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt) |
 
 `MULTI_THREAD_ENABLE`의 전후 비교(재현/회피)는 [리포트 3의 4절](#report-3-workaround)에 있다.
@@ -448,28 +448,28 @@ docker compose down && docker compose up -d
 **어떤 현상이 발생했는가?**
 - 앱의 메모리(RSS)가 약 3초마다 25MB쯤 늘다가, 약 33초 뒤 `SELF-TERMINATED (Memory Limit Exceeded)`를 남기고 프로세스가 사라진다.
 - 종료 코드는 137(128 + 9), 즉 SIGKILL로 강제 종료됐다.
-- 사용자의 조작 없이 1회차, 2회차 모두 발생했고, 생존 시간은 둘 다 32.7초였다.
+- 사용자의 조작 없이 1회차, 2회차 모두 발생했고, 생존 시간은 32.7초와 32.8초였다.
 
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
-- 대표 실행: 2026-12-31 15:54:42에 시작, 15:55:14에 종료(PID 40, [oom_mem256_cpu50_run1](evidence/oom_mem256_cpu50_run1))
+- 대표 실행: 2026-12-31 17:05:36에 시작, 17:06:09에 종료(PID 40, [oom_mem256_cpu50_run1](evidence/oom_mem256_cpu50_run1))
 - 재현 경로: [docs/walkthrough.md 2단계](docs/walkthrough.md#step-2). 관제(`monitor.sh`)를 먼저 켜고, 위 조건으로 앱을 실행한다.
 
 ## 2. Evidence & Logs (증거 자료)
 
 ### 2-1. monitor.sh 관제 로그
 
-([monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) 발췌, 일부 항목 생략) RSS만 17.9MB에서 263.8MB로 늘고, CPU는 0~2.5%에 머문다. 종료 전에 관제가 경보를 두 번 남겼다.
+([monitor.log](evidence/oom_mem256_cpu50_run1/monitor.log) 발췌, 일부 항목 생략) RSS만 18.1MB에서 267.9MB로 늘고, CPU는 0~2.5%에 머문다. 종료 전에 관제가 경보를 두 번 남겼다.
 
 ```text
-[15:54:44] PID:40 CPU:1.5% MEM:0.11% RSS:17.9MB   STATE:S
-[15:54:52] PID:40 CPU:2.0% MEM:0.58% RSS:92.9MB   STATE:S
-[15:54:52] ALERT:MEM_GROWTH PID:40 RSS rising for 5 samples (17MB -> 92MB)
-[15:55:00] PID:40 CPU:2.0% MEM:1.05% RSS:167.9MB  STATE:S
-[15:55:06] PID:40 CPU:0.5% MEM:1.33% RSS:213.8MB  STATE:S
-[15:55:06] ALERT:MEM_HIGH PID:40 RSS:213.8MB >= 80% of MEMORY_LIMIT 256MB
-[15:55:14] PID:40 CPU:0.0% MEM:1.64% RSS:263.8MB  STATE:S
-[15:55:15] PID:40 NOT RUNNING
+[17:05:38] PID:40 CPU:1.0% MEM:0.11% RSS:18.1MB   STATE:R
+[17:05:46] PID:40 CPU:2.0% MEM:0.58% RSS:92.9MB   STATE:S
+[17:05:46] ALERT:MEM_GROWTH PID:40 RSS rising for 5 samples (18MB -> 92MB)
+[17:05:54] PID:40 CPU:2.0% MEM:1.04% RSS:167.9MB  STATE:S
+[17:06:00] PID:40 CPU:1.5% MEM:1.36% RSS:217.9MB  STATE:S
+[17:06:00] ALERT:MEM_HIGH PID:40 RSS:217.9MB >= 80% of MEMORY_LIMIT 256MB
+[17:06:08] PID:40 CPU:0.0% MEM:1.67% RSS:267.9MB  STATE:S
+[17:06:09] PID:40 NOT RUNNING
 ```
 
 `MEM`은 시스템 전체 메모리(약 16GB) 대비 비율이라 작게 나온다. 관제는 2초 간격이라 종료 직전의 마지막 25MB는 기록되지 않았다.
@@ -479,10 +479,10 @@ docker compose down && docker compose up -d
 ([app.log](evidence/oom_mem256_cpu50_run1/app.log)) 종료 직전과 직후
 
 ```text
-15:55:11,929 [INFO] [MemoryWorker] Current Heap: 250MB
-15:55:14,994 [INFO] [MemoryWorker] Current Heap: 275MB
-15:55:14,996 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
-15:55:14,996 [CRITICAL] [MemoryGuard] Self-terminating process 40 to prevent system instability.
+17:06:06,177 [INFO] [MemoryWorker] Current Heap: 250MB
+17:06:09,227 [INFO] [MemoryWorker] Current Heap: 275MB
+17:06:09,227 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
+17:06:09,227 [CRITICAL] [MemoryGuard] Self-terminating process 40 to prevent system instability.
 >>> [SYSTEM] SELF-TERMINATED (Memory Limit Exceeded) <<<
 Killed
 ```
@@ -495,32 +495,32 @@ Killed
 
 ```text
 시각       PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-15:54:43    40 agent     30  10   23156  18320   9812 S   0.0   0.1   0:00.05 agent-l+
-15:54:48    40 agent     30  10   74364  69528   9812 S   0.0   0.4   0:00.12 agent-l+
-15:54:53    40 agent     30  10  125572 120736   9812 S   3.0   0.7   0:00.19 agent-l+
-15:54:59    40 agent     30  10  151176 146340   9812 S   0.0   0.9   0:00.24 agent-l+
-15:55:04    40 agent     30  10  202384 190536   2800 S   0.0   1.2   0:00.31 agent-l+
-15:55:09    40 agent     30  10  253592 244492   5548 S   0.0   1.5   0:00.32 agent-l+
-15:55:14    40 agent     30  10  279196 270096   5548 S   0.0   1.6   0:00.33 agent-l+
+17:05:37    40 agent     30  10   23156  18272   9764 S   0.0   0.1   0:00.05 agent-l+
+17:05:42    40 agent     30  10   74364  69480   9764 S   0.0   0.4   0:00.12 agent-l+
+17:05:48    40 agent     30  10  125572 120688   9764 S   4.0   0.7   0:00.20 agent-l+
+17:05:53    40 agent     30  10  151176 146292   9764 S   0.0   0.9   0:00.24 agent-l+
+17:05:58    40 agent     30  10  202384 197500   9764 S   0.0   1.2   0:00.32 agent-l+
+17:06:03    40 agent     30  10  253592 248708   9764 S   4.0   1.5   0:00.39 agent-l+
+17:06:08    40 agent     30  10  279196 274312   9764 S   0.0   1.7   0:00.43 agent-l+
 ```
 
 | 열 | 뜻 | 이 기록에서 보이는 것 |
 |---|---|---|
-| RES | 실제로 RAM에 올라와 있는 메모리(KiB). 관제의 RSS와 같은 값 | 18,320 → 270,096KiB(약 264MB)로 한 번도 줄지 않고 늘었다 |
-| SHR | RES 중 파일(프로그램, 라이브러리)에서 읽어 와 다른 프로세스와 나눠 쓸 수 있는 부분 | 처음(9,812KiB)보다 늘지 않았고 뒤에는 줄었다. 늘어난 것은 프로그램 파일이 아니라 실행 중에 만든 데이터다 |
-| %CPU | 그 기록을 찍은 1초 동안의 CPU 사용률 | 0~3%. 메모리를 늘리는 데 CPU는 거의 쓰지 않는다 |
-| TIME+ | 시작한 뒤 지금까지 쓴 CPU 시간의 누적값(분:초.100분의1초). 시각이 아니다 | 31초 동안 0.05초 → 0.33초, 즉 CPU를 0.28초(평균 약 0.9%) 썼다 |
+| RES | 실제로 RAM에 올라와 있는 메모리(KiB). 관제의 RSS와 같은 값 | 18,272 → 274,312KiB(약 268MB)로 한 번도 줄지 않고 늘었다 |
+| SHR | RES 중 파일(프로그램, 라이브러리)에서 읽어 와 다른 프로세스와 나눠 쓸 수 있는 부분 | 9,764KiB 그대로였다. 늘어난 것은 프로그램 파일이 아니라 실행 중에 만든 데이터다 |
+| %CPU | 그 기록을 찍은 1초 동안의 CPU 사용률 | 0~4%. 메모리를 늘리는 데 CPU는 거의 쓰지 않는다 |
+| TIME+ | 시작한 뒤 지금까지 쓴 CPU 시간의 누적값(분:초.100분의1초). 시각이 아니다 | 31초 동안 0.05초 → 0.43초, 즉 CPU를 0.38초(평균 약 1.2%) 썼다 |
 
 ### 2-4. 시각 순서
 
 | 시각 | PID 40의 상태 | 출처 |
 |---|---|---|
-| 15:54:42.489 | 앱 시작(`Agent listening at port 15034`) | app.log |
-| 15:54:44 | RSS 17.9MB, 관제의 첫 기록 | monitor.log |
-| 15:54:52 | `ALERT:MEM_GROWTH`(5회 연속 줄지 않고 증가, 누수 의심) | monitor.log |
-| 15:55:06 | `ALERT:MEM_HIGH`(RSS 213.8MB, 한도의 80% 이상) | monitor.log |
-| 15:55:14.996 | Heap 275MB ≥ 256MB, MemoryGuard 종료 선언 | app.log |
-| 15:55:15 | `NOT RUNNING`, 종료 코드 137 | monitor.log, result.txt |
+| 17:05:36.635 | 앱 시작(`Agent listening at port 15034`) | app.log |
+| 17:05:38 | RSS 18.1MB, 관제의 첫 기록 | monitor.log |
+| 17:05:46 | `ALERT:MEM_GROWTH`(5회 연속 줄지 않고 증가, 누수 의심) | monitor.log |
+| 17:06:00 | `ALERT:MEM_HIGH`(RSS 217.9MB, 한도의 80% 이상) | monitor.log |
+| 17:06:09.227 | Heap 275MB ≥ 256MB, MemoryGuard 종료 선언 | app.log |
+| 17:06:09 | `NOT RUNNING`, 종료 코드 137 | monitor.log, result.txt |
 
 ## 3. Root Cause Analysis (원인 분석)
 
@@ -572,32 +572,32 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 
 | 회차 | 구분 | MEMORY_LIMIT | PID | 앱 시작 | 한도에 걸린 순간의 로그 | 생존 시간 | 최대 RSS | 종료 코드 | 원본 |
 |---:|---|---:|---:|---|---|---:|---:|---:|---|
-| 1 | Before | 256 | 40 | 15:54:42.489 | 15:55:14.996 `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED` | 32.7초 | 263.8MB | 137 | [폴더](evidence/oom_mem256_cpu50_run1) |
-| 1 | **After** | **512** | 3603 | 15:55:20.219 | 15:56:24.378, 15:57:30.382 `Memory Usage Reached Limit (525MB). Starting cleanup...` | **140초 이상** | 516.7MB | 143(관찰 종료) | [폴더](evidence/oom_mem512_cpu50_run1) |
-| 2 | Before | 256 | 18454 | 15:57:46.329 | 15:58:18.867 `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED` | 32.7초 | 266.4MB | 137 | [폴더](evidence/oom_mem256_cpu50_run2) |
-| 2 | **After** | **512** | 22013 | 15:58:24.057 | 15:59:28.147, 16:00:34.216 `Memory Usage Reached Limit (525MB). Starting cleanup...` | **140초 이상** | 516.6MB | 143(관찰 종료) | [폴더](evidence/oom_mem512_cpu50_run2) |
+| 1 | Before | 256 | 40 | 17:05:36.635 | 17:06:09.227 `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED` | 32.7초 | 267.9MB | 137 | [폴더](evidence/oom_mem256_cpu50_run1) |
+| 1 | **After** | **512** | 3621 | 17:06:14.395 | 17:07:18.464, 17:08:24.521 `Memory Usage Reached Limit (525MB). Starting cleanup...` | **140초 이상** | 513.1MB | 143(관찰 종료) | [폴더](evidence/oom_mem512_cpu50_run1) |
+| 2 | Before | 256 | 18464 | 17:08:40.499 | 17:09:13.081 `Memory limit exceeded (275MB >= 256MB)` → `SELF-TERMINATED` | 32.8초 | 268.1MB | 137 | [폴더](evidence/oom_mem256_cpu50_run2) |
+| 2 | **After** | **512** | 22049 | 17:09:18.226 | 17:10:22.323, 17:11:28.369 `Memory Usage Reached Limit (525MB). Starting cleanup...` | **140초 이상** | 514.5MB | 143(관찰 종료) | [폴더](evidence/oom_mem512_cpu50_run2) |
 
 **변경 전 로그** ([app.log](evidence/oom_mem256_cpu50_run1/app.log)): 한도를 넘으면 종료한다.
 
 ```text
-15:55:14,996 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
-15:55:14,996 [CRITICAL] [MemoryGuard] Self-terminating process 40 to prevent system instability.
+17:06:09,227 [CRITICAL] [MemoryGuard] Memory limit exceeded (275MB >= 256MB) / (Recommend Over 256MB)
+17:06:09,227 [CRITICAL] [MemoryGuard] Self-terminating process 40 to prevent system instability.
 >>> [SYSTEM] SELF-TERMINATED (Memory Limit Exceeded) <<<
 ```
 
 **변경 후 로그** ([app.log](evidence/oom_mem512_cpu50_run1/app.log)): 한도를 넘으면 메모리를 비우고 계속 실행한다.
 
 ```text
-15:56:24,378 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
-15:56:24,387 [INFO] [System] Memory Cache Flushed. Process Stabilized.
+17:07:18,464 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
+17:07:18,474 [INFO] [System] Memory Cache Flushed. Process Stabilized.
 ```
 
-같은 순간 관제에서도 RSS가 516.7MB에서 16.8MB로 떨어졌다([monitor.log](evidence/oom_mem512_cpu50_run1/monitor.log)).
+같은 순간 관제에서도 RSS가 513.1MB에서 13.7MB로 떨어졌다([monitor.log](evidence/oom_mem512_cpu50_run1/monitor.log)).
 
 ```text
-[15:56:24] PID:3603 RSS:516.7MB
-[15:56:26] PID:3603 RSS:16.8MB
-[15:56:26] RESOLVED:MEM_HIGH PID:3603
+[17:07:18] PID:3621 RSS:513.1MB
+[17:07:20] PID:3621 RSS:13.7MB
+[17:07:20] RESOLVED:MEM_HIGH PID:3621
 ```
 
 이 정리는 약 66초 간격으로 회차마다 2번 일어났다. 한도를 올려 시간만 번 것이 아니라, 한도를 넘었을 때의 동작이 "종료"에서 "정리 후 계속"으로 바뀌었다. 다만 140초까지만 관찰했으므로 그 뒤의 안정성은 확인하지 않았다.
@@ -621,41 +621,41 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 
 **어떤 현상이 발생했는가?**
 - CpuWorker의 부하(`Current Load`)가 5%에서 약 3.1초마다 오르다가, 50%를 넘는 순간 `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`과 함께 프로세스가 종료된다.
-- 종료 코드는 143(128 + 15), 즉 SIGTERM으로 종료됐다. 생존 시간은 24.0초였다.
+- 종료 코드는 143(128 + 15), 즉 SIGTERM으로 종료됐다. 생존 시간은 30.3초였다.
 
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`
-- 실행: 2026-12-31 16:00:50에 시작, 16:01:14에 종료(PID 36839, [cpu_mem512_cpu100_run1](evidence/cpu_mem512_cpu100_run1))
+- 실행: 2026-12-31 17:11:44에 시작, 17:12:14에 종료(PID 36865, [cpu_mem512_cpu100_run1](evidence/cpu_mem512_cpu100_run1))
 - 재현 경로: [docs/walkthrough.md 3단계](docs/walkthrough.md#step-3). 부하가 오르는 폭이 매번 달라 생존 시간도 실행마다 다르다.
 
 ## 2. Evidence & Logs (증거 자료)
 
 ### 2-1. monitor.sh 관제 로그
 
-([monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log) 발췌, 일부 항목 생략) 처음부터 끝까지 같은 PID 36839를 기록했다.
+([monitor.log](evidence/cpu_mem512_cpu100_run1/monitor.log) 발췌, 일부 항목 생략) 처음부터 끝까지 같은 PID 36865를 기록했다.
 
 ```text
-[16:00:56] PID:36839 CPU:0.5% SYS_CPU:3.4% RSS:18.1MB THR:1 STATE:S CPU_MAX:9.1% LOAD:9.39%
-[16:01:02] PID:36839 CPU:1.5% SYS_CPU:3.1% RSS:18.1MB THR:1 STATE:S CPU_MAX:24.8% LOAD:26.18%
-[16:01:08] PID:36839 CPU:2.5% SYS_CPU:3.4% RSS:16.6MB THR:1 STATE:S CPU_MAX:40.9% LOAD:43.60%
-[16:01:12] PID:36839 CPU:2.0% SYS_CPU:3.3% RSS:16.6MB THR:1 STATE:S CPU_MAX:43.0% LOAD:45.35%
-[16:01:12] ALERT:CPU_HIGH PID:36839 CPU_MAX:43.0% LOAD:45.35% >= 45%
-[16:01:14] PID:36839 NOT RUNNING
+[17:11:50] PID:36865 CPU:0.5% SYS_CPU:3.1% RSS:18.1MB THR:1 STATE:S CPU_MAX:9.2% LOAD:12.91%
+[17:11:56] PID:36865 CPU:1.0% SYS_CPU:3.2% RSS:18.1MB THR:1 STATE:S CPU_MAX:18.8% LOAD:19.72%
+[17:12:06] PID:36865 CPU:2.5% SYS_CPU:3.3% RSS:18.1MB THR:1 STATE:S CPU_MAX:42.0% LOAD:45.09%
+[17:12:06] ALERT:CPU_HIGH PID:36865 CPU_MAX:42.0% LOAD:45.09% >= 45%
+[17:12:12] PID:36865 CPU:2.5% SYS_CPU:3.1% RSS:18.1MB THR:1 STATE:S CPU_MAX:46.9% LOAD:49.78%
+[17:12:14] PID:36865 NOT RUNNING
 ```
 
 - `LOAD`는 앱 로그의 마지막 `Current Load`, `CPU`는 2초 평균, `CPU_MAX`는 그 2초를 0.1초 칸으로 나눠 잰 값 중 최댓값이다.
-- 2초 평균 `CPU`는 최대 2.5%였지만, `CPU_MAX`는 9.1%에서 43.0%까지 올랐다. 앱이 약 3.1초마다 한 번, 0.1초 안에 CPU를 몰아 쓰기 때문이다(2-3).
-- 시스템 전체(`SYS_CPU`)는 3.0~3.4%로 거의 그대로였다. 시스템 전체가 아니라 이 프로세스의 부하만 올랐다.
+- 2초 평균 `CPU`는 최대 2.5%였지만, `CPU_MAX`는 9.2%에서 46.9%까지 올랐다. 앱이 약 3.1초마다 한 번, 0.1초 안에 CPU를 몰아 쓰기 때문이다(2-3).
+- 시스템 전체(`SYS_CPU`)는 2.5~3.4%로 거의 그대로였다. 시스템 전체가 아니라 이 프로세스의 부하만 올랐다.
 
 ### 2-2. 프로그램 실행 로그 핵심 구간
 
 ([app.log](evidence/cpu_mem512_cpu100_run1/app.log)) 마지막 줄들
 
 ```text
-16:01:07,735 [INFO] [CpuWorker] Current Load: 43.60%
-16:01:10,847 [INFO] [CpuWorker] Current Load: 45.35%
-16:01:13,965 [INFO] [CpuWorker] Current Load: 51.00%
-16:01:14,067 [CRITICAL] [CpuWorker] CPU Threshold Violated! (51.0%).
+17:12:08,117 [INFO] [CpuWorker] Current Load: 48.95%
+17:12:11,235 [INFO] [CpuWorker] Current Load: 49.78%
+17:12:14,352 [INFO] [CpuWorker] Current Load: 50.92%
+17:12:14,453 [CRITICAL] [CpuWorker] CPU Threshold Violated! (50.919999999999995%).
 >>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
 Terminated
 ```
@@ -668,22 +668,22 @@ Terminated
 
 ```bash
 # -b 글자로 출력  -d 0.1 화면 간격(초)  -n 최대 횟수  -p 대상 프로세스
-top -b -d 0.1 -n 3000 -p 36839 | grep --line-buffered -E "^top|agent-l" > top.log
+top -b -d 0.1 -n 3000 -p 36865 | grep --line-buffered -E "^top|agent-l" > top.log
 ```
 
-16:01:07 무렵의 연속된 화면 10개를 펼치면, 0%이던 CPU가 마지막 칸에서 갑자기 50%로 뛴다.
+종료 직전의 연속된 화면 10개를 펼치면, 0%이던 CPU가 마지막 칸에서 갑자기 50%로 뛴다.
 
 ```text
 0.1초 칸       1     2     3     4     5     6     7     8     9    10
 %CPU         0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0   0.0  50.0   ← 급상승
-TIME+(누적) 0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.19   ← 이 칸에서만 0.05초 늘었다
+TIME+(누적) 0.31  0.31  0.31  0.31  0.31  0.31  0.31  0.31  0.31  0.36   ← 이 칸에서만 0.05초 늘었다
 ```
 
-그 마지막 줄의 원본이다. 같은 순간 앱 로그는 `Current Load: 43.60%`였다(값이 다른 이유는 ②).
+그 마지막 줄의 원본이다. 같은 순간 앱 로그는 `Current Load: 50.92%`였다(값이 다른 이유는 ②).
 
 ```text
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  36839 agent     30  10   24180  16972   8396 S  50.0   0.1   0:00.19 agent-l+
+  36865 agent     30  10   24180  18556   9964 S  50.0   0.1   0:00.36 agent-l+
 ```
 
 **1초 이상의 평균으로는 보이지 않는다.** 같은 0.05초를 0.1초로 나누면 50%지만, 1초로 나누면 5%다. 2-1에서 2초 평균 `CPU`가 최대 2.5%였던 이유다.
@@ -692,30 +692,32 @@ TIME+(누적) 0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.19   ← �
 
 | 앱 로그 시각 | 앱이 기록한 Current Load | `top -d 0.1` %CPU | 0.1초 실측 CPU |
 |---|---:|---:|---:|
-| 16:00:52.150 | 5.00% | 10.0 | 5.7% (3.4 + 2.3) |
-| 16:00:55.268 | 9.39% | 10.0 | 9.6% |
-| 16:00:58.386 | 18.92% | 20.0 | 18.7% |
-| 16:01:01.504 | 26.18% | 30.0 | 26.2% |
-| 16:01:04.619 | 34.82% | 30.0 | 34.2% |
-| 16:01:07.735 | 43.60% | 50.0 | 42.9% (21.3 + 21.6) |
-| 16:01:10.847 | 45.35% | 40.0 (10.0 + 30.0) | 44.4% |
-| 16:01:13.965 | **51.00%** → Watchdog 종료 | 30.0 | **50.0%** |
+| 17:11:46.300 | 5.00% | 10.0 | 5.3% |
+| 17:11:49.417 | 12.91% | 10.0 | 13.1% |
+| 17:11:52.536 | 17.49% | 20.0 | 17.6% |
+| 17:11:55.655 | 19.72% | 20.0 | 19.8% |
+| 17:11:58.774 | 28.39% | 30.0 | 27.8% |
+| 17:12:01.882 | 38.16% | 30.0 (10.0 + 20.0) | 37.8% (36.5 + 1.3) |
+| 17:12:04.999 | 45.09% | 50.0 (40.0 + 10.0) | 44.0% |
+| 17:12:08.117 | 48.95% | 50.0 | 48.1% |
+| 17:12:11.235 | 49.78% | 50.0 | 49.2% (13.5 + 35.7) |
+| 17:12:14.352 | **50.92%** → Watchdog 종료 | 50.0 | **50.5%** |
 
 - 작업이 0.1초 칸 두 개에 걸치면 값이 나뉘어 찍히므로, 괄호처럼 이웃한 두 값을 더했다.
-- `top`이 10% 단위로만 나오는 것은 커널이 `/proc/PID/stat`에 CPU 시간을 0.01초(1틱) 단위로 적기 때문이다. 0.1초 칸에서 0.01초는 10%다. 눈금에 닿지 못한 시간은 다음 화면으로 넘어가므로 앱의 값보다 크거나 작게 나올 수 있다. 마지막 작업이 30.0으로 낮게 찍힌 것은 다음 화면이 나오기 전에 앱이 종료됐기 때문으로 보인다.
-- 나노초 단위 실측은 8번 모두 앱이 기록한 부하와 1.0%p 안에서 일치했다. 앱의 `Current Load`가 실제 CPU 사용량이라는 뜻이다.
+- `top`이 10% 단위로만 나오는 것은 커널이 `/proc/PID/stat`에 CPU 시간을 0.01초(1틱) 단위로 적기 때문이다. 0.1초 칸에서 0.01초는 10%다. 눈금에 닿지 못한 시간은 다음 화면으로 넘어가므로 앱의 값보다 크거나 작게 나올 수 있다.
+- 나노초 단위 실측은 10번 모두 앱이 기록한 부하와 1.1%p 안에서 일치했다. 앱의 `Current Load`가 실제 CPU 사용량이라는 뜻이다.
 
 ### 2-4. 시각 순서
 
-| 시각 | PID 36839의 상태 | 출처 |
+| 시각 | PID 36865의 상태 | 출처 |
 |---|---|---|
-| 16:00:50.139 | 앱 시작(`Agent listening at port 15034`) | app.log |
-| 16:00:52.150 | Current Load 5.00%, 상승 시작 | app.log |
-| 16:01:10.847 | Current Load 45.35% | app.log, monitor.log |
-| 16:01:12 | `ALERT:CPU_HIGH`(종료 약 2초 전) | monitor.log |
-| 16:01:13.965 | Current Load 51.00%, 기준 50% 초과 | app.log |
-| 16:01:14.067 | `CPU Threshold Violated` → `WATCHDOG … (SIGTERM)` | app.log |
-| 16:01:14 | `PID:36839 NOT RUNNING`, 종료 코드 143 | monitor.log, result.txt |
+| 17:11:44.290 | 앱 시작(`Agent listening at port 15034`) | app.log |
+| 17:11:46.300 | Current Load 5.00%, 상승 시작 | app.log |
+| 17:12:04.999 | Current Load 45.09% | app.log, monitor.log |
+| 17:12:06 | `ALERT:CPU_HIGH`(종료 약 8초 전) | monitor.log |
+| 17:12:14.352 | Current Load 50.92%, 기준 50% 초과 | app.log |
+| 17:12:14.453 | `CPU Threshold Violated` → `WATCHDOG … (SIGTERM)` | app.log |
+| 17:12:14 | `PID:36865 NOT RUNNING`, 종료 코드 143 | monitor.log, result.txt |
 
 ## 3. Root Cause Analysis (원인 분석)
 
@@ -725,7 +727,7 @@ TIME+(누적) 0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.19   ← �
 
 | CPU_MAX_OCCUPY | 관찰한 부하 | 해석 |
 |---:|---|---|
-| 100 | 51.00%에서 종료 | 설정값 100에 한참 못 미쳤는데 종료됐다 |
+| 100 | 50.92%에서 종료 | 설정값 100에 한참 못 미쳤는데 종료됐다 |
 | 50 | 50.00%에서 스스로 낮춤 | 초과하지 않아 종료되지 않았다 |
 
 상한을 50보다 크게 잡으면 부하가 스스로 멈추기 전에 Watchdog 기준을 먼저 넘는다. 앱도 부팅 때 `WARNING: Recommend Under 50%`로 알린다.
@@ -733,7 +735,7 @@ TIME+(누적) 0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.14  0.19   ← �
 **오류가 아닌 보호 조치였다는 근거**
 - 예외나 비정상 종료(segfault 등)의 흔적이 없고, `CPU Threshold Violated` 판정 → `WATCHDOG` 종료 안내 → SIGTERM 순서로 진행됐다.
 - 종료 코드 143이 안내 문구의 SIGTERM과 일치한다.
-- 50%를 넘긴 첫 측정에서만 발동했고, 그 전의 7번(최대 45.35%)에는 발동하지 않았다.
+- 50%를 넘긴 첫 측정에서만 발동했고, 그 전의 9번(최대 49.78%)에는 발동하지 않았다.
 
 ### 관련 OS 동작 원리
 
@@ -758,7 +760,7 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 
 | | Before (100) | After (50) |
 |---|---|---|
-| 생존 시간 | 24.0초 | 140초 이상(관찰 종료) |
+| 생존 시간 | 30.3초 | 140초 이상(관찰 종료) |
 | 부하의 변화 | 50%를 넘을 때까지 상승 | 5~50% 사이를 반복 |
 | `CPU Threshold Violated` | 1번 | 없음 |
 | 종료 | Watchdog의 SIGTERM(143) | 관찰자의 SIGTERM(143) |
@@ -767,19 +769,19 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 **변경 전 로그** ([app.log](evidence/cpu_mem512_cpu100_run1/app.log)): 50%를 넘어 종료된다.
 
 ```text
-16:01:13,965 [INFO] [CpuWorker] Current Load: 51.00%
-16:01:14,067 [CRITICAL] [CpuWorker] CPU Threshold Violated! (51.0%).
+17:12:14,352 [INFO] [CpuWorker] Current Load: 50.92%
+17:12:14,453 [CRITICAL] [CpuWorker] CPU Threshold Violated! (50.919999999999995%).
 >>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
 ```
 
 **변경 후 로그** ([app.log](evidence/cpu_mem512_cpu50_run1/app.log)): 50%에 닿으면 스스로 부하를 낮춘다. 140초 동안 2번 반복했다.
 
 ```text
-16:01:40,017 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
-16:02:08,085 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
+17:12:56,033 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
+17:13:24,067 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
 ```
 
-After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`가 53.3%까지 오른 순간이 있었지만 종료되지 않았다([monitor.log](evidence/cpu_mem512_cpu50_run1/monitor.log)). Watchdog이 보는 값은 프로세스 전체가 아니라 CpuWorker의 부하로 추정된다.
+After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`가 65.5%까지 오른 순간이 있었지만 종료되지 않았다([monitor.log](evidence/cpu_mem512_cpu50_run1/monitor.log)). Watchdog이 보는 값은 프로세스 전체가 아니라 CpuWorker의 부하로 추정된다.
 
 ### 근본적 해결을 위한 추가 제안
 
@@ -804,7 +806,7 @@ After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`�
 
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`
-- 실행: 2026-12-31 16:03:37에 시작, 16:03:46에 멈춤, 16:04:37에 관찰을 마치고 직접 종료(PID 57506, [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1))
+- 실행: 2026-12-31 17:14:38에 시작, 17:14:47에 멈춤, 17:15:38에 관찰을 마치고 직접 종료(PID 58351, [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1))
 - 재현 경로: [docs/walkthrough.md 4단계](docs/walkthrough.md#step-4)
 
 ## 2. Evidence & Logs (증거 자료)
@@ -814,72 +816,72 @@ After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`�
 ([monitor.log](evidence/deadlock_mem512_cpu50_multitrue_run1/monitor.log) 발췌, 일부 항목 생략) 멈춘 뒤 `CPU`는 계속 0.0%이고, 앱 로그가 마지막으로 쓰인 뒤 지난 시간(`LOG_IDLE`)만 커진다. 멈추고 약 11초 뒤 `HANG` 경보가 울렸다.
 
 ```text
-[16:03:48] PID:57506 CPU:0.0% RSS:18.0MB THR:3 STATE:S LOG_IDLE:1s
-[16:03:56] PID:57506 CPU:0.0% RSS:18.0MB THR:3 STATE:S LOG_IDLE:9s
-[16:03:58] ALERT:HANG PID:57506 LOG_IDLE:11s, no context switch for 10s
-[16:04:08] PID:57506 CPU:0.0% RSS:15.8MB THR:3 STATE:S LOG_IDLE:21s
-[16:04:36] PID:57506 CPU:0.0% RSS:15.8MB THR:3 STATE:S LOG_IDLE:49s
-[16:04:37] PID:57506 NOT RUNNING
+[17:14:48] PID:58351 CPU:0.0% RSS:18.2MB THR:3 STATE:S LOG_IDLE:1s
+[17:14:56] PID:58351 CPU:0.0% RSS:18.2MB THR:3 STATE:S LOG_IDLE:9s
+[17:14:58] ALERT:HANG PID:58351 LOG_IDLE:11s, no context switch for 10s
+[17:15:08] PID:58351 CPU:0.0% RSS:18.5MB THR:3 STATE:S LOG_IDLE:21s
+[17:15:36] PID:58351 CPU:0.0% RSS:16.0MB THR:3 STATE:S LOG_IDLE:49s
+[17:15:38] PID:58351 NOT RUNNING
 ```
 
-16:04:06에 RSS가 18.5MB에서 15.8MB로 한 번 줄고 그 뒤로는 그대로다. 앱이 움직인 것이 아니라 커널이 프로그램 파일의 캐시를 회수한 것으로 보인다. `top -H`의 RES는 18,472 → 16,204KiB로 줄었지만, 파일에서 온 부분(SHR 9,856 → 7,588KiB)을 빼면 앱이 만든 데이터는 두 번 모두 **8,616KiB로 같다**.
+17:15:20에 RSS가 18.5MB에서 16.0MB로 한 번 줄고 그 뒤로는 그대로다. 앱이 움직인 것이 아니라 커널이 프로그램 파일의 캐시를 회수한 것으로 보인다. `top -H`의 RES는 18,608 → 16,408KiB로 줄었지만, 파일에서 온 부분(SHR 9,992 → 7,792KiB)을 빼면 앱이 만든 데이터는 두 번 모두 **8,616KiB로 같다**.
 
 ### 2-2. 프로그램 실행 로그 핵심 구간
 
 ([app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log) 발췌) 마지막 로그 지점. 이후 앱은 아무것도 기록하지 않았다.
 
 ```text
-16:03:44,985 [INFO] [AgentWorker][Worker-Thread-1] LOCK ACQUIRED: [Shared_Memory_A]. (Holding...)
-16:03:44,987 [INFO] [AgentWorker][Worker-Thread-2] LOCK ACQUIRED: [Socket_Pool_B]. (Holding...)
-16:03:46,997 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
-16:03:46,997 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
-16:03:46,998 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
-16:03:46,998 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+17:14:45,432 [INFO] [AgentWorker][Worker-Thread-1] LOCK ACQUIRED: [Shared_Memory_A]. (Holding...)
+17:14:45,433 [INFO] [AgentWorker][Worker-Thread-2] LOCK ACQUIRED: [Socket_Pool_B]. (Holding...)
+17:14:47,444 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+17:14:47,445 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+17:14:47,445 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+17:14:47,445 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 ```
 
 ### 2-3. 시스템 도구(ps, top) 출력
 
-①~③은 멈추고 38초 뒤(16:04:25)부터 받은 [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt)다.
+①~③은 멈추고 39초 뒤(17:15:26)부터 받은 [snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/snapshot.txt)다.
 
 **① 프로세스는 살아 있다** (`ps -ef | grep agent-leak-app`)
 
 ```text
-agent      57499   57497  0 16:03 pts/0    00:00:00 ./agent-leak-app
-agent      57506   57499  0 16:03 pts/0    00:00:00 ./agent-leak-app
+agent      58342   58340  0 17:14 pts/0    00:00:00 ./agent-leak-app
+agent      58351   58342  0 17:14 pts/0    00:00:00 ./agent-leak-app
 ```
 
-57499는 압축을 푸는 부모, 57506은 실제로 일하는 자식 프로세스다. 자식 하나 안에 스레드 3개(메인 1개, 워커 2개)가 있다.
+58342는 압축을 푸는 부모, 58351은 실제로 일하는 자식 프로세스다. 자식 하나 안에 스레드 3개(메인 1개, 워커 2개)가 있다.
 
-**② CPU를 쓰지 않는다** (`top -H -p 57506`, 스레드별)
+**② CPU를 쓰지 않는다** (`top -H -p 58351`, 스레드별)
 
 ```text
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  57506 agent     30  10  170620  16204   7588 S   0.0   0.1   0:00.04 agent-l+
-  58280 agent     30  10  170620  16204   7588 S   0.0   0.1   0:00.00 agent-l+
-  58281 agent     30  10  170620  16204   7588 S   0.0   0.1   0:00.00 agent-l+
+  58351 agent     30  10  170620  16408   7792 S   0.0   0.1   0:00.05 agent-l+
+  59131 agent     30  10  170620  16408   7792 S   0.0   0.1   0:00.00 agent-l+
+  59132 agent     30  10  170620  16408   7792 S   0.0   0.1   0:00.00 agent-l+
 ```
 
 **③ 10초 동안 어떤 스레드도 실행되지 않았다** (`ps -L`과 `/proc/PID/task/*/status`의 문맥 전환 횟수)
 
-| 스레드(TID) | 잠든 위치(WCHAN) | 자발적 전환 16:04:25 → 16:04:35 | 비자발적 전환 |
+| 스레드(TID) | 잠든 위치(WCHAN) | 자발적 전환 17:15:26 → 17:15:36 | 비자발적 전환 |
 |---|---|---|---|
-| 57506 (메인) | `futex_wait` | 16 → 16 | 0 → 0 |
-| 58280 (워커) | `futex_wait` | 8 → 8 | 0 → 0 |
-| 58281 (워커) | `futex_wait` | 10 → 10 | 2 → 2 |
+| 58351 (메인) | `futex_wait` | 16 → 16 | 0 → 0 |
+| 59131 (워커) | `futex_wait` | 9 → 9 | 0 → 0 |
+| 59132 (워커) | `futex_wait` | 14 → 14 | 0 → 0 |
 
 - `futex_wait`는 락이 풀리기를 기다리며 커널 안에서 잠든 상태다.
 - 문맥 전환 수는 스레드가 CPU를 받았다가 내려올 때마다 늘어나는 누적값이다. 그대로라는 것은 10초 동안 아무도 깨어나지 않았다는 뜻이다.
-- 같은 10초 동안 `VmRSS`도 16,204kB로 같았다.
+- 같은 10초 동안 `VmRSS`도 16,408kB로 같았다.
 
-**④ 보조 증거: 스레드 스택** ([hang_snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt), `HANG` 경보가 16:03:58에 자동 저장. 일부 줄 생략)
+**④ 보조 증거: 스레드 스택** ([hang_snapshot.txt](evidence/deadlock_mem512_cpu50_multitrue_run1/hang_snapshot.txt), `HANG` 경보가 17:14:58에 자동 저장. 일부 줄 생략)
 
 ```text
-Thread 57506 (idle): "MainThread"
+Thread 58351 (idle): "MainThread"
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
     join (threading.py:1096)
-Thread 58280 (idle): "Worker-Thread-1"
+Thread 59131 (idle): "Worker-Thread-1"
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
-Thread 58281 (idle): "Worker-Thread-2"
+Thread 59132 (idle): "Worker-Thread-2"
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
 ```
 
@@ -888,15 +890,15 @@ Thread 58281 (idle): "Worker-Thread-2"
 
 ### 2-4. 시각 순서
 
-| 시각 | PID 57506의 상태 | 출처 |
+| 시각 | PID 58351의 상태 | 출처 |
 |---|---|---|
-| 16:03:37.957 | 앱 시작(`Agent listening at port 15034`) | app.log |
-| 16:03:44.985 | Thread-1이 `Shared_Memory_A`를 잡음 | app.log |
-| 16:03:44.987 | Thread-2가 `Socket_Pool_B`를 잡음 | app.log |
-| 16:03:46.998 | 두 스레드가 서로의 락을 기다림(`Status: BLOCKED`). 이후 로그 없음 | app.log |
-| 16:03:58 | `ALERT:HANG`(`LOG_IDLE:11s`, 10초간 문맥 전환 없음) | monitor.log |
-| 16:04:25 → 16:04:35 | 스레드 3개 모두 `futex_wait`, 문맥 전환 수 변화 없음 | snapshot.txt |
-| 16:04:37 | 관찰을 마치고 `kill -TERM`, 종료 코드 143 | monitor.log, result.txt |
+| 17:14:38.404 | 앱 시작(`Agent listening at port 15034`) | app.log |
+| 17:14:45.432 | Thread-1이 `Shared_Memory_A`를 잡음 | app.log |
+| 17:14:45.433 | Thread-2가 `Socket_Pool_B`를 잡음 | app.log |
+| 17:14:47.445 | 두 스레드가 서로의 락을 기다림(`Status: BLOCKED`). 이후 로그 없음 | app.log |
+| 17:14:58 | `ALERT:HANG`(`LOG_IDLE:11s`, 10초간 문맥 전환 없음) | monitor.log |
+| 17:15:26 → 17:15:36 | 스레드 3개 모두 `futex_wait`, 문맥 전환 수 변화 없음 | snapshot.txt |
+| 17:15:38 | 관찰을 마치고 `kill -TERM`, 종료 코드 143 | monitor.log, result.txt |
 
 ## 3. Root Cause Analysis (원인 분석)
 
@@ -954,22 +956,22 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 | 마지막 로그 이후 시간(`LOG_IDLE`) | 49초까지 계속 증가(관찰 종료) | 최대 3초 |
 | 스레드 | 3개(메인, 락을 잡는 워커 2개) | 3개(메인, 메모리 작업, CPU 작업) |
 | 워커가 잠든 위치 | `futex_wait`(락 대기) | `do_select`(제한 시간 대기) |
-| 10초간 워커의 자발적 문맥 전환 | 8 → 8, 10 → 10 | 45 → 48, 138 → 148 |
+| 10초간 워커의 자발적 문맥 전환 | 9 → 9, 14 → 14 | 47 → 50, 133 → 143 |
 | `HANG` 경보 | 울림 | 없음 |
 | 원본 | [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1) | [deadlock_mem512_cpu50_multifalse_run1](evidence/deadlock_mem512_cpu50_multifalse_run1) |
 
 **변경 전 로그** ([app.log](evidence/deadlock_mem512_cpu50_multitrue_run1/app.log)): 이 줄을 끝으로 멈춘다.
 
 ```text
-16:03:46,998 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+17:14:47,445 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
 ```
 
 **변경 후 로그** ([app.log](evidence/deadlock_mem512_cpu50_multifalse_run1/app.log)): `BLOCKED` 없이 작업이 이어진다.
 
 ```text
-16:04:43,511 [INFO] >>> Scenario Selected: [Healthy System Monitoring]
-16:05:45,693 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
-16:05:45,703 [INFO] [System] Memory Cache Flushed. Process Stabilized.
+17:15:43,929 [INFO] >>> Scenario Selected: [Healthy System Monitoring]
+17:16:46,105 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
+17:16:46,114 [INFO] [System] Memory Cache Flushed. Process Stabilized.
 ```
 
 ### 근본적 해결을 위한 추가 제안

@@ -460,22 +460,22 @@ docker compose down
 ## 2. 증거 자료
 
 ```text
-16:04:43,511 [Thread-A] Task Started. Calculating... (20%)
-16:04:43,563 [Thread-A] Calculating... (40%)
-16:04:43,614 [Thread-A] Preempted. Progress saved at (40%)
-16:04:43,665 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
-16:04:43,717 [Thread-B] Calculating... (40%)
-16:04:43,769 [Thread-B] Preempted. Progress saved at (40%)
-16:04:43,821 [Thread-C] Task Started. Calculating... (20%)
+17:15:43,930 [Thread-A] Task Started. Calculating... (20%)
+17:15:43,982 [Thread-A] Calculating... (40%)
+17:15:44,032 [Thread-A] Preempted. Progress saved at (40%)
+17:15:44,084 [Thread-B] Task Started. Calculating... (20%)     <-- A 가 끝나지 않았는데 B 시작
+17:15:44,135 [Thread-B] Calculating... (40%)
+17:15:44,186 [Thread-B] Preempted. Progress saved at (40%)
+17:15:44,238 [Thread-C] Task Started. Calculating... (20%)
   ...
-16:04:43,975 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
+17:15:44,391 [Thread-A] Resumed. Calculating... (60%)          <-- 한 바퀴 돌아 A 가 이어서 실행
 ```
 
 | 바퀴 | A | B | C | 다음 작업이 시작되기까지 |
 |---|---|---|---|---|
-| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 154~156ms |
-| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 153~156ms |
-| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 52ms(남은 작업이 한 단계뿐) |
+| 1 | 0 → 40% | 0 → 40% | 0 → 40% | 153~154ms |
+| 2 | 40 → 80% | 40 → 80% | 40 → 80% | 154ms |
+| 3 | 80 → 100% | 80 → 100% | 80 → 100% | 51~52ms(남은 작업이 한 단계뿐) |
 
 ## 3. 패턴 분석 및 결론
 

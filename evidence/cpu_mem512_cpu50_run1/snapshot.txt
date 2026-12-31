@@ -1,47 +1,47 @@
 $ ps -ef | grep agent-leak-app
-agent      39914   39897  0 16:01 ?        00:00:00 script -qefc ./agent-leak-app /dev/null
-agent      39916   39914  0 16:01 pts/0    00:00:00 sh -c ./agent-leak-app
-agent      39918   39916  0 16:01 pts/0    00:00:00 ./agent-leak-app
-agent      39925   39918  1 16:01 pts/0    00:00:02 ./agent-leak-app
+agent      40771   40754  0 17:12 ?        00:00:00 script -qefc ./agent-leak-app /dev/null
+agent      40773   40771  0 17:12 pts/0    00:00:00 sh -c ./agent-leak-app
+agent      40775   40773  0 17:12 pts/0    00:00:00 ./agent-leak-app
+agent      40784   40775  2 17:12 pts/0    00:00:02 ./agent-leak-app
 
 $ ss -ltn
 State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
 LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*          
 
 $ 앱 로그의 마지막 기록 시각과 현재 시각
-2026-12-31 16:03:23.934768496 +0900 /var/log/agent-app/agent_app.log
-2026-12-31 16:03:24 (now)
+2026-12-31 17:14:24.324645125 +0900 /var/log/agent-app/agent_app.log
+2026-12-31 17:14:24 (now)
 
 $ ps -L (1차)
-2026-12-31 16:03:24
+2026-12-31 17:14:24
     PID     TID STAT %CPU     TIME WCHAN                COMMAND
-  39925   39925 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
-  39925   40334 SNl+  1.2 00:00:01 do_select            agent-leak-app
-  39925   40343 SNl+  0.7 00:00:00 do_select            agent-leak-app
-TID 39925 voluntary_ctxt_switches: 35 nonvoluntary_ctxt_switches: 31 
-TID 40334 voluntary_ctxt_switches: 47 nonvoluntary_ctxt_switches: 60 
-TID 40343 voluntary_ctxt_switches: 135 nonvoluntary_ctxt_switches: 37 
-VmRSS:	  525272 kB
+  40784   40784 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+  40784   41193 SNl+  1.1 00:00:01 do_select            agent-leak-app
+  40784   41202 SNl+  0.8 00:00:01 do_select            agent-leak-app
+TID 40784 voluntary_ctxt_switches: 32 nonvoluntary_ctxt_switches: 55 
+TID 41193 voluntary_ctxt_switches: 48 nonvoluntary_ctxt_switches: 45 
+TID 41202 voluntary_ctxt_switches: 141 nonvoluntary_ctxt_switches: 27 
+VmRSS:	  525356 kB
 
 $ ps -L (2차, 10초 뒤)
-2026-12-31 16:03:34
+2026-12-31 17:14:34
     PID     TID STAT %CPU     TIME WCHAN                COMMAND
-  39925   39925 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
-  39925   40334 SNl+  1.1 00:00:01 do_select            agent-leak-app
-  39925   40343 SNl+  0.7 00:00:00 do_select            agent-leak-app
-TID 39925 voluntary_ctxt_switches: 35 nonvoluntary_ctxt_switches: 31 
-TID 40334 voluntary_ctxt_switches: 51 nonvoluntary_ctxt_switches: 62 
-TID 40343 voluntary_ctxt_switches: 145 nonvoluntary_ctxt_switches: 39 
-VmRSS:	   64992 kB
+  40784   40784 SNl+  0.0 00:00:00 futex_wait           agent-leak-app
+  40784   41193 SNl+  1.1 00:00:01 do_select            agent-leak-app
+  40784   41202 SNl+  0.8 00:00:01 do_select            agent-leak-app
+TID 40784 voluntary_ctxt_switches: 32 nonvoluntary_ctxt_switches: 55 
+TID 41193 voluntary_ctxt_switches: 51 nonvoluntary_ctxt_switches: 47 
+TID 41202 voluntary_ctxt_switches: 151 nonvoluntary_ctxt_switches: 28 
+VmRSS:	   64520 kB
 
 $ top -H
-top - 16:03:34 up  2:28,  0 users,  load average: 0.11, 0.11, 0.04
+top - 17:14:34 up  3:39,  0 users,  load average: 0.00, 0.03, 0.00
 Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  2.2 us,  4.3 sy,  0.0 ni, 93.5 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  16064.1 total,  15549.6 free,    423.3 used,     91.2 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15426.4 avail Mem 
+%Cpu(s):  2.2 us,  2.2 sy,  0.0 ni, 95.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  16064.1 total,  15561.6 free,    395.4 used,    107.1 buff/cache
+MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15446.4 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  39925 agent     30  10  171644  64992   5048 S   0.0   0.4   0:00.04 agent-l+
-  40334 agent     30  10  171644  64992   5048 S   0.0   0.4   0:01.57 agent-l+
-  40343 agent     30  10  171644  64992   5048 S   0.0   0.4   0:00.97 agent-l+
+  40784 agent     30  10  171644  64520   4580 S   0.0   0.4   0:00.05 agent-l+
+  41193 agent     30  10  171644  64520   4580 S   0.0   0.4   0:01.50 agent-l+
+  41202 agent     30  10  171644  64520   4580 S   0.0   0.4   0:01.10 agent-l+

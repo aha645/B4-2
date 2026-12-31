@@ -14,8 +14,8 @@
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-31 16:00:50,139 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-31 16:00:50,139 [INFO] Agent listening at port 15034
+2026-12-31 17:11:44,289 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-31 17:11:44,290 [INFO] Agent listening at port 15034
 
 ==================================================
  [ Agent Initiate ] Resource Check 
@@ -27,16 +27,18 @@ Agent READY
  >>> SYSTEM STATUS: STABLE. STARTING WORKLOAD MONITORING...
 ==================================================
 
-2026-12-31 16:00:52,150 [INFO] [CpuWorker] Started. Maximum CPU Limit: 100%
-2026-12-31 16:00:52,150 [INFO] [CpuWorker] Current Load: 5.00%
-2026-12-31 16:00:55,268 [INFO] [CpuWorker] Current Load: 9.39%
-2026-12-31 16:00:58,386 [INFO] [CpuWorker] Current Load: 18.92%
-2026-12-31 16:01:01,504 [INFO] [CpuWorker] Current Load: 26.18%
-2026-12-31 16:01:04,619 [INFO] [CpuWorker] Current Load: 34.82%
-2026-12-31 16:01:07,735 [INFO] [CpuWorker] Current Load: 43.60%
-2026-12-31 16:01:10,847 [INFO] [CpuWorker] Current Load: 45.35%
-2026-12-31 16:01:13,965 [INFO] [CpuWorker] Current Load: 51.00%
-2026-12-31 16:01:14,067 [CRITICAL] [CpuWorker] CPU Threshold Violated! (51.0%).
+2026-12-31 17:11:46,300 [INFO] [CpuWorker] Started. Maximum CPU Limit: 100%
+2026-12-31 17:11:46,300 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-31 17:11:49,417 [INFO] [CpuWorker] Current Load: 12.91%
+2026-12-31 17:11:52,536 [INFO] [CpuWorker] Current Load: 17.49%
+2026-12-31 17:11:55,655 [INFO] [CpuWorker] Current Load: 19.72%
+2026-12-31 17:11:58,774 [INFO] [CpuWorker] Current Load: 28.39%
+2026-12-31 17:12:01,882 [INFO] [CpuWorker] Current Load: 38.16%
+2026-12-31 17:12:04,999 [INFO] [CpuWorker] Current Load: 45.09%
+2026-12-31 17:12:08,117 [INFO] [CpuWorker] Current Load: 48.95%
+2026-12-31 17:12:11,235 [INFO] [CpuWorker] Current Load: 49.78%
+2026-12-31 17:12:14,352 [INFO] [CpuWorker] Current Load: 50.92%
+2026-12-31 17:12:14,453 [CRITICAL] [CpuWorker] CPU Threshold Violated! (50.919999999999995%).
 
 >>> [SYSTEM] WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM) <<<
 

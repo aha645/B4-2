@@ -1,64 +1,64 @@
-### 2026-12-31 16:03:58 HANG snapshot PID=57506
+### 2026-12-31 17:14:58 HANG snapshot PID=58351
 ### ps -L
     PID     TID STAT     TIME WCHAN                COMMAND
-  57506   57506 SNl+ 00:00:00 futex_wait           agent-leak-app
-  57506   58280 SNl+ 00:00:00 futex_wait           agent-leak-app
-  57506   58281 SNl+ 00:00:00 futex_wait           agent-leak-app
+  58351   58351 SNl+ 00:00:00 futex_wait           agent-leak-app
+  58351   59131 SNl+ 00:00:00 futex_wait           agent-leak-app
+  58351   59132 SNl+ 00:00:00 futex_wait           agent-leak-app
 ### ctxt
-/proc/57506/task/57506/status:voluntary_ctxt_switches:	14
-/proc/57506/task/57506/status:nonvoluntary_ctxt_switches:	0
-/proc/57506/task/58280/status:voluntary_ctxt_switches:	6
-/proc/57506/task/58280/status:nonvoluntary_ctxt_switches:	0
-/proc/57506/task/58281/status:voluntary_ctxt_switches:	8
-/proc/57506/task/58281/status:nonvoluntary_ctxt_switches:	2
+/proc/58351/task/58351/status:voluntary_ctxt_switches:	14
+/proc/58351/task/58351/status:nonvoluntary_ctxt_switches:	0
+/proc/58351/task/59131/status:voluntary_ctxt_switches:	7
+/proc/58351/task/59131/status:nonvoluntary_ctxt_switches:	0
+/proc/58351/task/59132/status:voluntary_ctxt_switches:	12
+/proc/58351/task/59132/status:nonvoluntary_ctxt_switches:	0
 ### top -H
-top - 16:03:58 up  2:29,  0 users,  load average: 0.13, 0.12, 0.04
+top - 17:14:58 up  3:40,  0 users,  load average: 0.07, 0.04, 0.00
 Threads:   3 total,   0 running,   3 sleeping,   0 stopped,   0 zombie
-%Cpu(s):  0.0 us,  1.1 sy,  0.0 ni, 98.9 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
-MiB Mem :  16064.1 total,  15553.5 free,    401.2 used,    109.4 buff/cache
-MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15439.4 avail Mem 
+%Cpu(s):  1.1 us,  1.1 sy,  0.0 ni, 97.8 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+MiB Mem :  16064.1 total,  15446.0 free,    413.7 used,    204.4 buff/cache
+MiB Swap:  17088.1 total,  17088.1 free,      0.0 used.  15379.4 avail Mem 
 
     PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
-  57506 agent     30  10  170620  18472   9856 S   0.0   0.1   0:00.04 agent-l+
-  58280 agent     30  10  170620  18472   9856 S   0.0   0.1   0:00.00 agent-l+
-  58281 agent     30  10  170620  18472   9856 S   0.0   0.1   0:00.00 agent-l+
+  58351 agent     30  10  170620  18608   9992 S   0.0   0.1   0:00.05 agent-l+
+  59131 agent     30  10  170620  18608   9992 S   0.0   0.1   0:00.00 agent-l+
+  59132 agent     30  10  170620  18608   9992 S   0.0   0.1   0:00.00 agent-l+
 ### app log (last 5)
-2026-12-31 16:03:44,987 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
-2026-12-31 16:03:46,997 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
-2026-12-31 16:03:46,997 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
-2026-12-31 16:03:46,998 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
-2026-12-31 16:03:46,998 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
-### stack (sudo -n py-spy dump --pid 57506 --native)
-Process 57506: ./agent-leak-app
+2026-12-31 17:14:45,434 [INFO] [AgentWorker][Worker-Thread-2] Establishing network connections in Pool B...
+2026-12-31 17:14:47,444 [INFO] [AgentWorker][Worker-Thread-1] Need resource [Socket_Pool_B] to finish job.
+2026-12-31 17:14:47,445 [INFO] [AgentWorker][Worker-Thread-1] WAITING for [Socket_Pool_B]... (Status: BLOCKED)
+2026-12-31 17:14:47,445 [INFO] [AgentWorker][Worker-Thread-2] Need resource [Shared_Memory_A] to write logs.
+2026-12-31 17:14:47,445 [INFO] [AgentWorker][Worker-Thread-2] WAITING for [Shared_Memory_A]... (Status: BLOCKED)
+### stack (sudo -n py-spy dump --pid 58351 --native)
+Process 58351: ./agent-leak-app
 Python v3.10.12 (/home/agent/agent-app/agent-leak-app)
 
-Thread 57506 (idle): "MainThread"
-    0x7f41a807d007 (libc.so.6)
-    0x7f41a8088b68 (libc.so.6)
+Thread 58351 (idle): "MainThread"
+    0x7f6380572007 (libc.so.6)
+    0x7f638057db68 (libc.so.6)
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
     _wait_for_tstate_lock (threading.py:1116)
     join (threading.py:1096)
     trigger_deadlock (os_pbl.py:725)
     run_scenario (os_pbl.py:762)
     <module> (os_pbl.py:845)
-    0x7f41a8015d90 (libc.so.6)
-Thread 58280 (idle): "Worker-Thread-1"
-    0x7f41a807d007 (libc.so.6)
-    0x7f41a8088b68 (libc.so.6)
+    0x7f638050ad90 (libc.so.6)
+Thread 59131 (idle): "Worker-Thread-1"
+    0x7f6380572007 (libc.so.6)
+    0x7f638057db68 (libc.so.6)
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
     thread_1_logic (os_pbl.py:693)
     run (threading.py:953)
     _bootstrap_inner (threading.py:1016)
     _bootstrap (threading.py:973)
-    0x7f41a80809b3 (libc.so.6)
+    0x7f63805759b3 (libc.so.6)
     clone (libc.so.6)
-Thread 58281 (idle): "Worker-Thread-2"
-    0x7f41a807d007 (libc.so.6)
-    0x7f41a8088b68 (libc.so.6)
+Thread 59132 (idle): "Worker-Thread-2"
+    0x7f6380572007 (libc.so.6)
+    0x7f638057db68 (libc.so.6)
     PyThread_acquire_lock_timed (libpython3.10.so.1.0)
     thread_2_logic (os_pbl.py:712)
     run (threading.py:953)
     _bootstrap_inner (threading.py:1016)
     _bootstrap (threading.py:973)
-    0x7f41a80809b3 (libc.so.6)
+    0x7f63805759b3 (libc.so.6)
     clone (libc.so.6)

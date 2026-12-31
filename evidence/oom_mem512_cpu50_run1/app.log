@@ -14,8 +14,8 @@
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-31 15:55:20,218 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-31 15:55:20,219 [INFO] Agent listening at port 15034
+2026-12-31 17:06:14,394 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-31 17:06:14,395 [INFO] Agent listening at port 15034
 
 ==================================================
  [ Agent Initiate ] Resource Check 
@@ -27,136 +27,136 @@ Agent READY
  >>> SYSTEM STATUS: STABLE. STARTING WORKLOAD MONITORING...
 ==================================================
 
-2026-12-31 15:55:22,230 [INFO] >>> Scenario Selected: [Healthy System Monitoring]
+2026-12-31 17:06:16,406 [INFO] >>> Scenario Selected: [Healthy System Monitoring]
 
 >>> [SYSTEM] ALL CONFIGURATIONS OPTIMAL. RUNNING STABILITY TEST... <<<
 
-2026-12-31 15:55:22,231 [INFO] [Scheduler] Task Scheduler Initialized.
-2026-12-31 15:55:22,231 [INFO] [Scheduler] Registered Tasks: ['Thread-A', 'Thread-B', 'Thread-C']
-2026-12-31 15:55:22,231 [INFO] [Scheduler] Starting task execution...
-2026-12-31 15:55:22,231 [INFO] [Thread-A] Task Started. Calculating... (20%)
-2026-12-31 15:55:22,283 [INFO] [Thread-A] Calculating... (40%)
-2026-12-31 15:55:22,335 [INFO] [Thread-A] Preempted. Progress saved at (40%)
-2026-12-31 15:55:22,386 [INFO] [Thread-B] Task Started. Calculating... (20%)
-2026-12-31 15:55:22,438 [INFO] [Thread-B] Calculating... (40%)
-2026-12-31 15:55:22,489 [INFO] [Thread-B] Preempted. Progress saved at (40%)
-2026-12-31 15:55:22,541 [INFO] [Thread-C] Task Started. Calculating... (20%)
-2026-12-31 15:55:22,592 [INFO] [Thread-C] Calculating... (40%)
-2026-12-31 15:55:22,643 [INFO] [Thread-C] Preempted. Progress saved at (40%)
-2026-12-31 15:55:22,693 [INFO] [Thread-A] Resumed. Calculating... (60%)
-2026-12-31 15:55:22,745 [INFO] [Thread-A] Calculating... (80%)
-2026-12-31 15:55:22,796 [INFO] [Thread-A] Preempted. Progress saved at (80%)
-2026-12-31 15:55:22,848 [INFO] [Thread-B] Resumed. Calculating... (60%)
-2026-12-31 15:55:22,900 [INFO] [Thread-B] Calculating... (80%)
-2026-12-31 15:55:22,952 [INFO] [Thread-B] Preempted. Progress saved at (80%)
-2026-12-31 15:55:23,003 [INFO] [Thread-C] Resumed. Calculating... (60%)
-2026-12-31 15:55:23,055 [INFO] [Thread-C] Calculating... (80%)
-2026-12-31 15:55:23,107 [INFO] [Thread-C] Preempted. Progress saved at (80%)
-2026-12-31 15:55:23,159 [INFO] [Thread-A] Resumed. Calculating... (100%)
-2026-12-31 15:55:23,211 [INFO] [Thread-B] Resumed. Calculating... (100%)
-2026-12-31 15:55:23,263 [INFO] [Thread-C] Resumed. Calculating... (100%)
-2026-12-31 15:55:23,314 [INFO] [Scheduler] All tasks completed.
-2026-12-31 15:55:23,354 [INFO] [MemoryWorker] Current Heap: 25MB
-2026-12-31 15:55:23,354 [INFO] [CpuWorker] Started. Maximum CPU Limit: 50%
-2026-12-31 15:55:23,354 [INFO] [CpuWorker] Current Load: 5.00%
-2026-12-31 15:55:26,410 [INFO] [MemoryWorker] Current Heap: 50MB
-2026-12-31 15:55:26,473 [INFO] [CpuWorker] Current Load: 12.22%
-2026-12-31 15:55:29,465 [INFO] [MemoryWorker] Current Heap: 75MB
-2026-12-31 15:55:29,591 [INFO] [CpuWorker] Current Load: 18.80%
-2026-12-31 15:55:32,516 [INFO] [MemoryWorker] Current Heap: 100MB
-2026-12-31 15:55:32,711 [INFO] [CpuWorker] Current Load: 24.30%
-2026-12-31 15:55:35,572 [INFO] [MemoryWorker] Current Heap: 125MB
-2026-12-31 15:55:35,830 [INFO] [CpuWorker] Current Load: 25.52%
-2026-12-31 15:55:38,616 [INFO] [MemoryWorker] Current Heap: 150MB
-2026-12-31 15:55:38,949 [INFO] [CpuWorker] Current Load: 32.84%
-2026-12-31 15:55:41,671 [INFO] [MemoryWorker] Current Heap: 175MB
-2026-12-31 15:55:42,067 [INFO] [CpuWorker] Current Load: 41.39%
-2026-12-31 15:55:44,727 [INFO] [MemoryWorker] Current Heap: 200MB
-2026-12-31 15:55:45,178 [INFO] [CpuWorker] Current Load: 44.81%
-2026-12-31 15:55:47,291 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
-2026-12-31 15:55:47,782 [INFO] [MemoryWorker] Current Heap: 225MB
-2026-12-31 15:55:48,297 [INFO] [CpuWorker] Current Load: 50.00%
-2026-12-31 15:55:50,838 [INFO] [MemoryWorker] Current Heap: 250MB
-2026-12-31 15:55:51,411 [INFO] [CpuWorker] Current Load: 40.78%
-2026-12-31 15:55:53,893 [INFO] [MemoryWorker] Current Heap: 275MB
-2026-12-31 15:55:54,530 [INFO] [CpuWorker] Current Load: 33.42%
-2026-12-31 15:55:56,918 [INFO] [MemoryWorker] Current Heap: 300MB
-2026-12-31 15:55:57,649 [INFO] [CpuWorker] Current Load: 31.88%
-2026-12-31 15:55:59,973 [INFO] [MemoryWorker] Current Heap: 325MB
-2026-12-31 15:56:00,768 [INFO] [CpuWorker] Current Load: 30.70%
-2026-12-31 15:56:03,026 [INFO] [MemoryWorker] Current Heap: 350MB
-2026-12-31 15:56:03,886 [INFO] [CpuWorker] Current Load: 24.92%
-2026-12-31 15:56:06,079 [INFO] [MemoryWorker] Current Heap: 375MB
-2026-12-31 15:56:07,005 [INFO] [CpuWorker] Current Load: 19.69%
-2026-12-31 15:56:09,133 [INFO] [MemoryWorker] Current Heap: 400MB
-2026-12-31 15:56:10,139 [INFO] [CpuWorker] Current Load: 15.65%
-2026-12-31 15:56:12,187 [INFO] [MemoryWorker] Current Heap: 425MB
-2026-12-31 15:56:13,255 [INFO] [CpuWorker] Current Load: 14.91%
-2026-12-31 15:56:15,241 [INFO] [MemoryWorker] Current Heap: 450MB
-2026-12-31 15:56:16,373 [INFO] [CpuWorker] Current Load: 14.43%
-2026-12-31 15:56:18,282 [INFO] [MemoryWorker] Current Heap: 475MB
-2026-12-31 15:56:19,490 [INFO] [CpuWorker] Current Load: 10.89%
-2026-12-31 15:56:21,323 [INFO] [MemoryWorker] Current Heap: 500MB
-2026-12-31 15:56:22,609 [INFO] [CpuWorker] Current Load: 5.75%
-2026-12-31 15:56:24,378 [INFO] [MemoryWorker] Current Heap: 525MB
-2026-12-31 15:56:24,378 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
-2026-12-31 15:56:24,387 [INFO] [System] Memory Cache Flushed. Process Stabilized.
+2026-12-31 17:06:16,406 [INFO] [Scheduler] Task Scheduler Initialized.
+2026-12-31 17:06:16,406 [INFO] [Scheduler] Registered Tasks: ['Thread-A', 'Thread-B', 'Thread-C']
+2026-12-31 17:06:16,406 [INFO] [Scheduler] Starting task execution...
+2026-12-31 17:06:16,406 [INFO] [Thread-A] Task Started. Calculating... (20%)
+2026-12-31 17:06:16,458 [INFO] [Thread-A] Calculating... (40%)
+2026-12-31 17:06:16,510 [INFO] [Thread-A] Preempted. Progress saved at (40%)
+2026-12-31 17:06:16,562 [INFO] [Thread-B] Task Started. Calculating... (20%)
+2026-12-31 17:06:16,614 [INFO] [Thread-B] Calculating... (40%)
+2026-12-31 17:06:16,665 [INFO] [Thread-B] Preempted. Progress saved at (40%)
+2026-12-31 17:06:16,717 [INFO] [Thread-C] Task Started. Calculating... (20%)
+2026-12-31 17:06:16,769 [INFO] [Thread-C] Calculating... (40%)
+2026-12-31 17:06:16,820 [INFO] [Thread-C] Preempted. Progress saved at (40%)
+2026-12-31 17:06:16,872 [INFO] [Thread-A] Resumed. Calculating... (60%)
+2026-12-31 17:06:16,924 [INFO] [Thread-A] Calculating... (80%)
+2026-12-31 17:06:16,975 [INFO] [Thread-A] Preempted. Progress saved at (80%)
+2026-12-31 17:06:17,026 [INFO] [Thread-B] Resumed. Calculating... (60%)
+2026-12-31 17:06:17,078 [INFO] [Thread-B] Calculating... (80%)
+2026-12-31 17:06:17,130 [INFO] [Thread-B] Preempted. Progress saved at (80%)
+2026-12-31 17:06:17,182 [INFO] [Thread-C] Resumed. Calculating... (60%)
+2026-12-31 17:06:17,234 [INFO] [Thread-C] Calculating... (80%)
+2026-12-31 17:06:17,286 [INFO] [Thread-C] Preempted. Progress saved at (80%)
+2026-12-31 17:06:17,337 [INFO] [Thread-A] Resumed. Calculating... (100%)
+2026-12-31 17:06:17,389 [INFO] [Thread-B] Resumed. Calculating... (100%)
+2026-12-31 17:06:17,441 [INFO] [Thread-C] Resumed. Calculating... (100%)
+2026-12-31 17:06:17,493 [INFO] [Scheduler] All tasks completed.
+2026-12-31 17:06:17,532 [INFO] [MemoryWorker] Current Heap: 25MB
+2026-12-31 17:06:17,532 [INFO] [CpuWorker] Started. Maximum CPU Limit: 50%
+2026-12-31 17:06:17,532 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-31 17:06:20,553 [INFO] [MemoryWorker] Current Heap: 50MB
+2026-12-31 17:06:20,651 [INFO] [CpuWorker] Current Load: 8.55%
+2026-12-31 17:06:23,575 [INFO] [MemoryWorker] Current Heap: 75MB
+2026-12-31 17:06:23,765 [INFO] [CpuWorker] Current Load: 17.89%
+2026-12-31 17:06:26,596 [INFO] [MemoryWorker] Current Heap: 100MB
+2026-12-31 17:06:26,883 [INFO] [CpuWorker] Current Load: 20.45%
+2026-12-31 17:06:29,638 [INFO] [MemoryWorker] Current Heap: 125MB
+2026-12-31 17:06:30,002 [INFO] [CpuWorker] Current Load: 20.60%
+2026-12-31 17:06:32,693 [INFO] [MemoryWorker] Current Heap: 150MB
+2026-12-31 17:06:33,120 [INFO] [CpuWorker] Current Load: 22.86%
+2026-12-31 17:06:35,742 [INFO] [MemoryWorker] Current Heap: 175MB
+2026-12-31 17:06:36,239 [INFO] [CpuWorker] Current Load: 27.00%
+2026-12-31 17:06:38,789 [INFO] [MemoryWorker] Current Heap: 200MB
+2026-12-31 17:06:39,357 [INFO] [CpuWorker] Current Load: 31.03%
+2026-12-31 17:06:41,843 [INFO] [MemoryWorker] Current Heap: 225MB
+2026-12-31 17:06:42,476 [INFO] [CpuWorker] Current Load: 36.39%
+2026-12-31 17:06:44,899 [INFO] [MemoryWorker] Current Heap: 250MB
+2026-12-31 17:06:45,596 [INFO] [CpuWorker] Current Load: 45.21%
+2026-12-31 17:06:47,707 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
+2026-12-31 17:06:47,953 [INFO] [MemoryWorker] Current Heap: 275MB
+2026-12-31 17:06:48,713 [INFO] [CpuWorker] Current Load: 50.00%
+2026-12-31 17:06:51,006 [INFO] [MemoryWorker] Current Heap: 300MB
+2026-12-31 17:06:51,832 [INFO] [CpuWorker] Current Load: 44.18%
+2026-12-31 17:06:54,062 [INFO] [MemoryWorker] Current Heap: 325MB
+2026-12-31 17:06:54,949 [INFO] [CpuWorker] Current Load: 35.12%
+2026-12-31 17:06:57,116 [INFO] [MemoryWorker] Current Heap: 350MB
+2026-12-31 17:06:58,068 [INFO] [CpuWorker] Current Load: 31.63%
+2026-12-31 17:07:00,169 [INFO] [MemoryWorker] Current Heap: 375MB
+2026-12-31 17:07:01,183 [INFO] [CpuWorker] Current Load: 29.27%
+2026-12-31 17:07:03,223 [INFO] [MemoryWorker] Current Heap: 400MB
+2026-12-31 17:07:04,302 [INFO] [CpuWorker] Current Load: 20.38%
+2026-12-31 17:07:06,247 [INFO] [MemoryWorker] Current Heap: 425MB
+2026-12-31 17:07:07,419 [INFO] [CpuWorker] Current Load: 15.06%
+2026-12-31 17:07:09,298 [INFO] [MemoryWorker] Current Heap: 450MB
+2026-12-31 17:07:10,538 [INFO] [CpuWorker] Current Load: 8.71%
+2026-12-31 17:07:12,352 [INFO] [MemoryWorker] Current Heap: 475MB
+2026-12-31 17:07:13,656 [INFO] [CpuWorker] Current Load: 7.92%
+2026-12-31 17:07:15,409 [INFO] [MemoryWorker] Current Heap: 500MB
+2026-12-31 17:07:15,769 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
+2026-12-31 17:07:16,776 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-31 17:07:18,463 [INFO] [MemoryWorker] Current Heap: 525MB
+2026-12-31 17:07:18,464 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
+2026-12-31 17:07:18,474 [INFO] [System] Memory Cache Flushed. Process Stabilized.
 
 >>> [SYSTEM] MEMORY RECOVERED (Cache Cleared) <<<
 
-2026-12-31 15:56:24,722 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
-2026-12-31 15:56:25,727 [INFO] [CpuWorker] Current Load: 5.00%
-2026-12-31 15:56:28,847 [INFO] [CpuWorker] Current Load: 10.04%
-2026-12-31 15:56:29,420 [INFO] [MemoryWorker] Current Heap: 25MB
-2026-12-31 15:56:31,967 [INFO] [CpuWorker] Current Load: 15.68%
-2026-12-31 15:56:32,440 [INFO] [MemoryWorker] Current Heap: 50MB
-2026-12-31 15:56:35,090 [INFO] [CpuWorker] Current Load: 23.78%
-2026-12-31 15:56:35,455 [INFO] [MemoryWorker] Current Heap: 75MB
-2026-12-31 15:56:38,209 [INFO] [CpuWorker] Current Load: 23.95%
-2026-12-31 15:56:38,510 [INFO] [MemoryWorker] Current Heap: 100MB
-2026-12-31 15:56:41,327 [INFO] [CpuWorker] Current Load: 27.42%
-2026-12-31 15:56:41,566 [INFO] [MemoryWorker] Current Heap: 125MB
-2026-12-31 15:56:44,444 [INFO] [CpuWorker] Current Load: 36.66%
-2026-12-31 15:56:44,621 [INFO] [MemoryWorker] Current Heap: 150MB
-2026-12-31 15:56:47,564 [INFO] [CpuWorker] Current Load: 44.51%
-2026-12-31 15:56:47,677 [INFO] [MemoryWorker] Current Heap: 175MB
-2026-12-31 15:56:50,692 [INFO] [CpuWorker] Current Load: 44.73%
-2026-12-31 15:56:50,737 [INFO] [MemoryWorker] Current Heap: 200MB
-2026-12-31 15:56:53,792 [INFO] [MemoryWorker] Current Heap: 225MB
-2026-12-31 15:56:53,809 [INFO] [CpuWorker] Current Load: 48.69%
-2026-12-31 15:56:55,922 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
-2026-12-31 15:56:56,844 [INFO] [MemoryWorker] Current Heap: 250MB
-2026-12-31 15:56:56,929 [INFO] [CpuWorker] Current Load: 50.00%
-2026-12-31 15:56:59,891 [INFO] [MemoryWorker] Current Heap: 275MB
-2026-12-31 15:57:00,048 [INFO] [CpuWorker] Current Load: 47.81%
-2026-12-31 15:57:02,945 [INFO] [MemoryWorker] Current Heap: 300MB
-2026-12-31 15:57:03,167 [INFO] [CpuWorker] Current Load: 43.11%
-2026-12-31 15:57:06,000 [INFO] [MemoryWorker] Current Heap: 325MB
-2026-12-31 15:57:06,274 [INFO] [CpuWorker] Current Load: 42.39%
-2026-12-31 15:57:09,053 [INFO] [MemoryWorker] Current Heap: 350MB
-2026-12-31 15:57:09,393 [INFO] [CpuWorker] Current Load: 42.08%
-2026-12-31 15:57:12,109 [INFO] [MemoryWorker] Current Heap: 375MB
-2026-12-31 15:57:12,512 [INFO] [CpuWorker] Current Load: 39.06%
-2026-12-31 15:57:15,161 [INFO] [MemoryWorker] Current Heap: 400MB
-2026-12-31 15:57:15,629 [INFO] [CpuWorker] Current Load: 34.14%
-2026-12-31 15:57:18,216 [INFO] [MemoryWorker] Current Heap: 425MB
-2026-12-31 15:57:18,747 [INFO] [CpuWorker] Current Load: 28.05%
-2026-12-31 15:57:21,238 [INFO] [MemoryWorker] Current Heap: 450MB
-2026-12-31 15:57:21,867 [INFO] [CpuWorker] Current Load: 20.85%
-2026-12-31 15:57:24,276 [INFO] [MemoryWorker] Current Heap: 475MB
-2026-12-31 15:57:24,984 [INFO] [CpuWorker] Current Load: 19.58%
-2026-12-31 15:57:27,326 [INFO] [MemoryWorker] Current Heap: 500MB
-2026-12-31 15:57:28,102 [INFO] [CpuWorker] Current Load: 11.14%
-2026-12-31 15:57:30,215 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
-2026-12-31 15:57:30,382 [INFO] [MemoryWorker] Current Heap: 525MB
-2026-12-31 15:57:30,382 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
-2026-12-31 15:57:30,391 [INFO] [System] Memory Cache Flushed. Process Stabilized.
+2026-12-31 17:07:19,894 [INFO] [CpuWorker] Current Load: 8.72%
+2026-12-31 17:07:23,013 [INFO] [CpuWorker] Current Load: 12.83%
+2026-12-31 17:07:23,509 [INFO] [MemoryWorker] Current Heap: 25MB
+2026-12-31 17:07:26,132 [INFO] [CpuWorker] Current Load: 13.70%
+2026-12-31 17:07:26,527 [INFO] [MemoryWorker] Current Heap: 50MB
+2026-12-31 17:07:29,251 [INFO] [CpuWorker] Current Load: 17.14%
+2026-12-31 17:07:29,547 [INFO] [MemoryWorker] Current Heap: 75MB
+2026-12-31 17:07:32,369 [INFO] [CpuWorker] Current Load: 19.98%
+2026-12-31 17:07:32,602 [INFO] [MemoryWorker] Current Heap: 100MB
+2026-12-31 17:07:35,489 [INFO] [CpuWorker] Current Load: 23.56%
+2026-12-31 17:07:35,650 [INFO] [MemoryWorker] Current Heap: 125MB
+2026-12-31 17:07:38,608 [INFO] [CpuWorker] Current Load: 29.13%
+2026-12-31 17:07:38,704 [INFO] [MemoryWorker] Current Heap: 150MB
+2026-12-31 17:07:41,759 [INFO] [CpuWorker] Current Load: 33.79%
+2026-12-31 17:07:41,765 [INFO] [MemoryWorker] Current Heap: 175MB
+2026-12-31 17:07:44,820 [INFO] [MemoryWorker] Current Heap: 200MB
+2026-12-31 17:07:44,870 [INFO] [CpuWorker] Current Load: 43.57%
+2026-12-31 17:07:47,873 [INFO] [MemoryWorker] Current Heap: 225MB
+2026-12-31 17:07:47,989 [INFO] [CpuWorker] Current Load: 47.57%
+2026-12-31 17:07:50,101 [INFO] [CpuWorker] Peak reached (50.00%). Starting cooldown...
+2026-12-31 17:07:50,927 [INFO] [MemoryWorker] Current Heap: 250MB
+2026-12-31 17:07:51,108 [INFO] [CpuWorker] Current Load: 50.00%
+2026-12-31 17:07:53,981 [INFO] [MemoryWorker] Current Heap: 275MB
+2026-12-31 17:07:54,227 [INFO] [CpuWorker] Current Load: 42.48%
+2026-12-31 17:07:57,037 [INFO] [MemoryWorker] Current Heap: 300MB
+2026-12-31 17:07:57,346 [INFO] [CpuWorker] Current Load: 40.03%
+2026-12-31 17:08:00,087 [INFO] [MemoryWorker] Current Heap: 325MB
+2026-12-31 17:08:00,464 [INFO] [CpuWorker] Current Load: 36.55%
+2026-12-31 17:08:03,141 [INFO] [MemoryWorker] Current Heap: 350MB
+2026-12-31 17:08:03,584 [INFO] [CpuWorker] Current Load: 34.70%
+2026-12-31 17:08:06,194 [INFO] [MemoryWorker] Current Heap: 375MB
+2026-12-31 17:08:06,702 [INFO] [CpuWorker] Current Load: 27.62%
+2026-12-31 17:08:09,248 [INFO] [MemoryWorker] Current Heap: 400MB
+2026-12-31 17:08:09,821 [INFO] [CpuWorker] Current Load: 20.88%
+2026-12-31 17:08:12,303 [INFO] [MemoryWorker] Current Heap: 425MB
+2026-12-31 17:08:12,939 [INFO] [CpuWorker] Current Load: 16.97%
+2026-12-31 17:08:15,357 [INFO] [MemoryWorker] Current Heap: 450MB
+2026-12-31 17:08:16,057 [INFO] [CpuWorker] Current Load: 11.01%
+2026-12-31 17:08:18,411 [INFO] [MemoryWorker] Current Heap: 475MB
+2026-12-31 17:08:19,175 [INFO] [CpuWorker] Current Load: 5.53%
+2026-12-31 17:08:21,288 [INFO] [CpuWorker] Cooldown complete (5.00%). Resuming load increase...
+2026-12-31 17:08:21,465 [INFO] [MemoryWorker] Current Heap: 500MB
+2026-12-31 17:08:22,295 [INFO] [CpuWorker] Current Load: 5.00%
+2026-12-31 17:08:24,520 [INFO] [MemoryWorker] Current Heap: 525MB
+2026-12-31 17:08:24,521 [WARNING] [MemoryWorker] Memory Usage Reached Limit (525MB). Starting cleanup...
+2026-12-31 17:08:24,529 [INFO] [System] Memory Cache Flushed. Process Stabilized.
 
 >>> [SYSTEM] MEMORY RECOVERED (Cache Cleared) <<<
 
-2026-12-31 15:57:31,221 [INFO] [CpuWorker] Current Load: 5.00%
-2026-12-31 15:57:34,339 [INFO] [CpuWorker] Current Load: 14.62%
-2026-12-31 15:57:35,420 [INFO] [MemoryWorker] Current Heap: 25MB
-2026-12-31 15:57:37,459 [INFO] [CpuWorker] Current Load: 21.96%
-2026-12-31 15:57:38,439 [INFO] [MemoryWorker] Current Heap: 50MB
+2026-12-31 17:08:25,411 [INFO] [CpuWorker] Current Load: 7.48%
+2026-12-31 17:08:28,530 [INFO] [CpuWorker] Current Load: 10.46%
+2026-12-31 17:08:29,557 [INFO] [MemoryWorker] Current Heap: 25MB
+2026-12-31 17:08:31,648 [INFO] [CpuWorker] Current Load: 19.13%
+2026-12-31 17:08:32,566 [INFO] [MemoryWorker] Current Heap: 50MB
 Terminated
