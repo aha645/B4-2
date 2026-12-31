@@ -674,16 +674,15 @@ PID=$(pgrep -n -x agent-leak-app)
 
 </details>
 
-**④ [Mac]** 저장이 끝나면 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]도 함께 끝난다([확인]은 저장을 마치고 이미 끝나 있다).
+**④ [확인]** ③번 명령이 끝나면 같은 터미널에서 앱을 종료시킨다. 앱이 끝나면 [관제]도 함께 끝난다.
 
 ```bash
-docker exec agent-leak pkill -TERM -x agent-leak-app
+pkill -TERM -x agent-leak-app
 ```
 
 <details>
 <summary>명령 설명</summary>
 
-- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
 - `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
 
 </details>
@@ -771,16 +770,15 @@ PID=$(pgrep -n -x agent-leak-app)
 
 </details>
 
-**④ [Mac]** [앱]의 로그가 계속 나오는 것을 확인하고 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]도 함께 끝난다([확인]은 저장을 마치고 이미 끝나 있다).
+**④ [확인]** ③번 명령이 끝나면 [앱]의 로그가 계속 나오는지 보고, 같은 터미널에서 앱을 종료시킨다. 앱이 끝나면 [관제]도 함께 끝난다.
 
 ```bash
-docker exec agent-leak pkill -TERM -x agent-leak-app
+pkill -TERM -x agent-leak-app
 ```
 
 <details>
 <summary>명령 설명</summary>
 
-- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
 - `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
 
 </details>
