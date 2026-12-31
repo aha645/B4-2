@@ -1205,7 +1205,6 @@ After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`�
 
 - 무거운 계산을 작게 나누고 사이에 쉬게 하거나, 작업량 제한(rate limit)을 둔다.
 - `CPU_MAX_OCCUPY`가 Watchdog 기준을 넘지 못하게 부팅 단계에서 막는다.
-- 1초 이상의 평균만 보는 관제는 짧은 급상승을 놓친다. 순간 최댓값도 수집한다(`monitor.sh`의 `CPU_MAX`).
 
 ---
 
@@ -1425,20 +1424,6 @@ def worker_with_timeout(first, second):
 두 방식을 각각 두 스레드로 돌려 확인했다. ①은 2만 번씩, ②는 일부러 한 스레드는 A → B, 다른 스레드는 B → A로 잡게 하고(제한 시간 0.05초) 2천 번씩 실행했다. 둘 다 멈추지 않고 끝났다.
 
 - 프로세스가 살아 있어 일반적인 생존 점검으로는 잡히지 않는다. 그래서 `monitor.sh`에 `LOG_IDLE`과 문맥 전환 수가 함께 10초 넘게 멈추면 알리고 스택까지 저장하는 `HANG` 경보를 넣었다([4.1 관제 개선](docs/operations.md#ops-4-1)).
-
----
-
-## 더 보기
-
-| 내용 | 위치 |
-|---|---|
-| 직접 재현하는 절차 | [실행해보기](#try-it) |
-| 스케줄링 알고리즘 추론(보너스) | [아래](#bonus) |
-| 평가 항목별 충족 위치와 확인 명령 | [docs/requirements.md](docs/requirements.md) |
-| 핵심 질문과 답변 | [docs/qna.md](docs/qna.md) |
-| 관제 개선, 심각도, 동시 장애, 회고 | [docs/operations.md](docs/operations.md) |
-| 환경, 기록 파일, 명령어 | [docs/appendix.md](docs/appendix.md) |
-| 분석의 한계 | [docs/limitations.md](docs/limitations.md) |
 
 ---
 
