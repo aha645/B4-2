@@ -183,6 +183,8 @@ docker exec -it agent-leak bash
 
 </details>
 
+<a id="try-1"></a>
+
 <details>
 <summary><b>1. OutOfMemory, 변경 전</b> (<code>oom_mem256_cpu50_run1</code>)</summary>
 
@@ -264,6 +266,8 @@ SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived
 ✅ **확인:** 약 33초 뒤 [앱]에 `SELF-TERMINATED (Memory Limit Exceeded)`와 `exit_code=137`이 나오고, 세 창이 모두 끝난다. [관제]의 `RSS`는 10MB대에서 260MB대까지 늘어난다.
 
 </details>
+
+<a id="try-2"></a>
 
 <details>
 <summary><b>2. OutOfMemory, 변경 후</b> (<code>oom_mem512_cpu50_run1</code>)</summary>
@@ -360,6 +364,8 @@ docker exec agent-leak pkill -TERM -x agent-leak-app
 ✅ **확인:** 약 66초마다 `Memory Cache Flushed`가 나오고 앱이 스스로 끝나지 않는다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
+
+<a id="try-3"></a>
 
 <details>
 <summary><b>3. CPU 과점유, 변경 전</b> (<code>cpu_mem512_cpu100_run1</code>)</summary>
@@ -466,6 +472,8 @@ sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tai
 ✅ **확인:** 20~40초 뒤 `Current Load`가 50%를 넘고, [앱]에 `CPU Threshold Violated!`, `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`이 나온다. 세 창이 모두 끝난다.
 
 </details>
+
+<a id="try-4"></a>
 
 <details>
 <summary><b>4. CPU 과점유, 변경 후</b> (<code>cpu_mem512_cpu50_run1</code>)</summary>
@@ -587,6 +595,8 @@ sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tai
 
 </details>
 
+<a id="try-5"></a>
+
 <details>
 <summary><b>5. Deadlock, 변경 전</b> (<code>deadlock_mem512_cpu50_multitrue_run1</code>)</summary>
 
@@ -681,6 +691,8 @@ docker exec agent-leak pkill -TERM -x agent-leak-app
 ✅ **확인:** [앱]은 `BLOCKED` 두 줄 뒤로 아무것도 나오지 않는다. [관제]에는 `LOG_IDLE`이 계속 커지다가 멈춘 지 약 11초 뒤 `ALERT:HANG`이 나오고 `hang_snapshot.txt`가 저장된다. `snapshot.txt`에서 스레드 3개가 모두 `futex_wait`(커널에 따라 `futex_wait_queue`)이고 문맥 전환 수 1차와 2차가 같다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
+
+<a id="try-6"></a>
 
 <details>
 <summary><b>6. Deadlock, 변경 후</b> (<code>deadlock_mem512_cpu50_multifalse_run1</code>)</summary>
@@ -832,7 +844,7 @@ docker compose down && docker compose up -d
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=256`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=false`
 - 대표 실행: 2026-12-31 17:05:36에 시작, 17:06:09에 종료(PID 40, [oom_mem256_cpu50_run1](evidence/oom_mem256_cpu50_run1))
-- 재현 경로: [docs/walkthrough.md 2단계](docs/walkthrough.md#step-2). 관제(`monitor.sh`)를 먼저 켜고, 위 조건으로 앱을 실행한다.
+- 재현 경로: [실행해보기 1번](#try-1)(변경 전, 256). [관제]에서 `monitor.sh` 실행 → [확인]에서 `top` 기록 → [앱]에서 위 조건으로 앱 실행 → 약 33초 뒤 스스로 종료된다. 변경 후(512)는 [2번](#try-2)이다.
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -1005,7 +1017,7 @@ export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=100`, `MULTI_THREAD_ENABLE=false`
 - 실행: 2026-12-31 17:11:44에 시작, 17:12:14에 종료(PID 36865, [cpu_mem512_cpu100_run1](evidence/cpu_mem512_cpu100_run1))
-- 재현 경로: [docs/walkthrough.md 3단계](docs/walkthrough.md#step-3). 부하가 오르는 폭이 매번 달라 생존 시간도 실행마다 다르다.
+- 재현 경로: [실행해보기 3번](#try-3)(변경 전, 100). [관제]에서 `monitor.sh` 실행 → [확인]에서 `top`과 `cpu_burst.sh` 기록 → [앱]에서 위 조건으로 앱 실행 → 20~40초 뒤 Watchdog이 종료시킨다. 변경 후(50)는 [4번](#try-4)이다. 부하가 오르는 폭이 매번 달라 생존 시간도 실행마다 다르다.
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -1215,7 +1227,7 @@ After에서는 MemoryWorker도 함께 돌아, 프로세스 전체의 `CPU_MAX`�
 **언제, 어떤 조건에서 발생했는가?**
 - 조건: `MEMORY_LIMIT=512`, `CPU_MAX_OCCUPY=50`, `MULTI_THREAD_ENABLE=true`
 - 실행: 2026-12-31 17:14:38에 시작, 17:14:47에 멈춤, 17:15:38에 관찰을 마치고 직접 종료(PID 58351, [deadlock_mem512_cpu50_multitrue_run1](evidence/deadlock_mem512_cpu50_multitrue_run1))
-- 재현 경로: [docs/walkthrough.md 4단계](docs/walkthrough.md#step-4)
+- 재현 경로: [실행해보기 5번](#try-5)(변경 전, true). [관제]에서 `monitor.sh` 실행 → [앱]에서 위 조건으로 앱 실행 → 약 9초 뒤 멈춤 → [확인]에서 스레드 상태 저장 → `pkill`로 직접 종료한다. 변경 후(false)는 [6번](#try-6)이다.
 
 ## 2. Evidence & Logs (증거 자료)
 
@@ -1422,7 +1434,8 @@ def worker_with_timeout(first, second):
 
 | 내용 | 위치 |
 |---|---|
-| 직접 재현하는 절차(0~7단계), 스케줄링 알고리즘 추론(보너스) | [docs/walkthrough.md](docs/walkthrough.md) |
+| 직접 재현하는 절차 | [실행해보기](#try-it) |
+| 단계별 자세한 설명(0~7단계), 스케줄링 알고리즘 추론(보너스) | [docs/walkthrough.md](docs/walkthrough.md) |
 | 평가 항목별 충족 위치와 확인 명령 | [docs/requirements.md](docs/requirements.md) |
 | 핵심 질문과 답변 | [docs/qna.md](docs/qna.md) |
 | 관제 개선, 심각도, 동시 장애, 회고 | [docs/operations.md](docs/operations.md) |
