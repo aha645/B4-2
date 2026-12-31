@@ -130,7 +130,7 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 
 ## 실행해보기
 
-세 장애의 변경 전과 후를 직접 실행해 보는 절차다(테스트 6개). 결과는 리포트의 증거(`evidence/`)와 섞이지 않게 `runs/clean/`에 따로 저장한다(`runs/`는 커밋되지 않는다). **준비를 먼저 하고 1번부터 한 번에 하나씩** 실행한다. 제목의 화살표(▶)를 누르면 명령이 나온다. 리포트의 OutOfMemory는 1번과 2번을 한 번 더 반복해 2회차까지 기록했다. 똑같이 하려면 명령의 폴더 이름만 `run1`에서 `run2`로 바꿔 다시 실행한다. 명령의 자세한 뜻은 [docs/walkthrough.md](docs/walkthrough.md)에 있다.
+세 장애의 변경 전과 후를 직접 실행해 보는 절차다(테스트 6개). 결과는 리포트의 증거(`evidence/`)와 섞이지 않게 `runs/clean/`에 따로 저장한다(`runs/`는 커밋되지 않는다). **준비를 먼저 하고 1번부터 한 번에 하나씩** 실행한다. 제목의 화살표(▶)를 누르면 명령이 나오고, 명령 아래의 "명령 설명"을 누르면 줄마다 무슨 뜻인지 나온다. 리포트의 OutOfMemory는 1번과 2번을 한 번 더 반복해 2회차까지 기록했다. 똑같이 하려면 명령의 폴더 이름만 `run1`에서 `run2`로 바꿔 다시 실행한다. 명령의 자세한 뜻은 [docs/walkthrough.md](docs/walkthrough.md)에 있다.
 
 <details>
 <summary><b>준비. runs/clean 폴더와 터미널 3개</b></summary>
@@ -140,11 +140,21 @@ After의 140초는 관찰을 마친 시간이다. 앱이 끝난 것이 아니라
 **① [Mac]** 저장소 폴더(`B4-2`)에서 빈 폴더를 만들고 컨테이너에 연결한다. `docker compose down`은 켜져 있던 `agent-leak` 컨테이너를 지우므로, 그 안에서 하던 작업이 있으면 먼저 끝낸다.
 
 ```bash
-mkdir -p runs/clean                       # 먼저 만든다. Docker 가 만들면 root 소유가 되어 쓰지 못할 수 있다
+mkdir -p runs/clean
 docker compose down
 EVIDENCE_DIR=./runs/clean docker compose up -d --build
-docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성공
+docker exec agent-leak ls -A /evidence
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `mkdir -p runs/clean`: 결과를 저장할 폴더를 먼저 만든다. Docker가 만들면 root 소유가 되어 앱 계정이 쓰지 못할 수 있다.
+- `docker compose down`: 켜져 있던 컨테이너를 지운다.
+- `EVIDENCE_DIR=./runs/clean docker compose up -d --build`: 이미지를 새로 만들고(`--build`) 컨테이너를 뒤에서(`-d`) 켠다. `EVIDENCE_DIR`은 컨테이너의 `/evidence`와 연결할 폴더다.
+- `docker exec agent-leak ls -A /evidence`: 연결된 폴더의 내용을 본다. **아무것도 나오지 않으면 성공**이다.
+
+</details>
 
 컨테이너의 `/evidence`가 `runs/clean`이다. 전에 실행한 결과가 남아 있으면 폴더 이름을 `runs/clean2`처럼 바꿔 새로 시작한다.
 
@@ -154,13 +164,22 @@ docker exec agent-leak ls -A /evidence    # 아무것도 나오지 않으면 성
 docker exec -it agent-leak bash
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `docker exec -it agent-leak bash`: 컨테이너 안에서 셸을 연다. `-it`는 키보드로 입력할 수 있게 터미널을 연결하는 옵션이다.
+
+</details>
+
 | 터미널 | 하는 일 |
 |---|---|
 | **[관제]** | `monitor.sh`로 2초마다 기록한다. 앱이 끝나면 함께 끝난다 |
-| **[확인]** | `top`, `ps`로 기록하고(CPU 테스트는 `cpu_burst.sh`도 함께), 스스로 끝나지 않는 앱을 정한 시간 뒤에 종료시킨다 |
+| **[확인]** | `top`, `ps`로 기록한다(CPU 테스트는 `cpu_burst.sh`도 함께). 앱이 끝나면 함께 끝난다 |
 | **[앱]** | 앱을 실행한다 |
 
-테스트마다 **[관제] → [확인] → [앱] 순서**로 붙여 넣는다. 앞의 두 창은 앱이 뜰 때까지 기다리므로, [관제]를 켠 뒤 2분 안에 앱을 실행하면 된다. 세 창이 모두 프롬프트로 돌아오면 다음 테스트로 넘어간다.
+각 테스트의 **번호 순서대로** 붙여 넣는다. [관제]는 앱이 뜰 때까지 최대 2분 기다리므로, 켠 뒤 2분 안에 [앱]을 실행한다.
+
+**끝내는 방법은 두 가지다.** 변경 전의 OutOfMemory와 CPU는 앱이 스스로 끝난다. 나머지 네 테스트는 앱이 스스로 끝나지 않으므로, 충분히 지켜본 뒤 `pkill` 명령을 따로 실행한다. 어느 쪽이든 앱이 끝나면 기록하던 명령도 모두 끝난다. 세 창이 프롬프트로 돌아오면 다음 테스트로 넘어간다.
 
 </details>
 
@@ -179,28 +198,70 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
 **② [확인]**
 
 ```bash
 D=/evidence/oom_mem256_cpu50_run1
 mkdir -p $D
 {
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  top -b -d 5 -n 7 -p $(pgrep -n -x agent-leak-app) > $D/top.log         # 5초마다 7번(약 30초) 기록
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
+  PID=$(pgrep -n -x agent-leak-app)
+  top -b -d 5 -p $PID > $D/top.log &
+  tail --pid=$PID -f /dev/null
+  pkill -x top
+  wait
 }
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `{ ... }`: 안의 명령을 한 묶음으로 만든다. 붙여 넣은 뒤 끝까지 차례로 실행된다.
+- `until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done`: 앱이 뜰 때까지 0.1초마다 확인하며 기다린다. 앱은 부모와 자식 프로세스 2개로 뜨므로 2개 이상(`-ge 2`)인지 본다. `-c`는 개수, `-x`는 이름이 정확히 같은 것만 찾는 옵션이다.
+- `PID=$(pgrep -n -x agent-leak-app)`: 나중에 뜬 프로세스(`-n`), 즉 실제로 일하는 자식의 번호를 `PID`에 넣는다.
+- `top -b -d 5 -p $PID > $D/top.log &`: 앱의 상태를 5초마다(`-d 5`) 글자로(`-b`) 저장한다. `&`는 뒤에서 실행하라는 표시라서 바로 다음 줄로 넘어간다.
+- `tail --pid=$PID -f /dev/null`: **앱이 끝날 때까지 여기서 멈춰 기다린다.** `--pid`는 그 프로세스가 끝나면 함께 끝나는 옵션이고, `/dev/null`은 빈 파일이라 화면에는 아무것도 나오지 않는다.
+- `pkill -x top`: `top`은 앱이 끝나도 계속 돌기 때문에 끝낸다. 컨테이너 안의 모든 `top`이 끝나므로, 다른 창에서 `top`을 보고 있었다면 함께 닫힌다.
+- `wait`: `&`로 뒤에서 실행한 명령이 모두 끝날 때까지 기다린다. 프롬프트가 돌아오면 기록이 모두 저장된 것이다. `Terminated`나 `Done`이 나와도 정상이다.
+
+</details>
 
 **③ [앱]**
 
 ```bash
 D=/evidence/oom_mem256_cpu50_run1
 mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=256 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
-✅ **확인:** 약 33초 뒤 [앱]에 `SELF-TERMINATED (Memory Limit Exceeded)`와 `exit_code=137`이 나온다. [관제]의 `RSS`는 10MB대에서 260MB대까지 늘어난다.
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
+✅ **확인:** 약 33초 뒤 [앱]에 `SELF-TERMINATED (Memory Limit Exceeded)`와 `exit_code=137`이 나오고, 세 창이 모두 끝난다. [관제]의 `RSS`는 10MB대에서 260MB대까지 늘어난다.
 
 </details>
 
@@ -219,29 +280,84 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
 **② [확인]**
 
 ```bash
 D=/evidence/oom_mem512_cpu50_run1
 mkdir -p $D
 {
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  top -b -d 5 -n 29 -p $(pgrep -n -x agent-leak-app) > $D/top.log        # 5초마다 29번(약 140초) 기록
-  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
+  PID=$(pgrep -n -x agent-leak-app)
+  top -b -d 5 -p $PID > $D/top.log &
+  tail --pid=$PID -f /dev/null
+  pkill -x top
+  wait
 }
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `{ ... }`: 안의 명령을 한 묶음으로 만든다. 붙여 넣은 뒤 끝까지 차례로 실행된다.
+- `until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done`: 앱이 뜰 때까지 0.1초마다 확인하며 기다린다. 앱은 부모와 자식 프로세스 2개로 뜨므로 2개 이상(`-ge 2`)인지 본다. `-c`는 개수, `-x`는 이름이 정확히 같은 것만 찾는 옵션이다.
+- `PID=$(pgrep -n -x agent-leak-app)`: 나중에 뜬 프로세스(`-n`), 즉 실제로 일하는 자식의 번호를 `PID`에 넣는다.
+- `top -b -d 5 -p $PID > $D/top.log &`: 앱의 상태를 5초마다(`-d 5`) 글자로(`-b`) 저장한다. `&`는 뒤에서 실행하라는 표시라서 바로 다음 줄로 넘어간다.
+- `tail --pid=$PID -f /dev/null`: **앱이 끝날 때까지 여기서 멈춰 기다린다.** `--pid`는 그 프로세스가 끝나면 함께 끝나는 옵션이고, `/dev/null`은 빈 파일이라 화면에는 아무것도 나오지 않는다.
+- `pkill -x top`: `top`은 앱이 끝나도 계속 돌기 때문에 끝낸다. 컨테이너 안의 모든 `top`이 끝나므로, 다른 창에서 `top`을 보고 있었다면 함께 닫힌다.
+- `wait`: `&`로 뒤에서 실행한 명령이 모두 끝날 때까지 기다린다. 프롬프트가 돌아오면 기록이 모두 저장된 것이다. `Terminated`나 `Done`이 나와도 정상이다.
+
+</details>
 
 **③ [앱]**
 
 ```bash
 D=/evidence/oom_mem512_cpu50_run1
 mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
-✅ **확인:** 약 66초마다 [앱]에 `Memory Cache Flushed`가 나오고 종료되지 않는다. 약 140초 뒤 [확인]이 앱을 끝내면 `exit_code=143`이 나온다.
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
+**④ [Mac]** [앱]에 `Memory Cache Flushed`가 두 번 나온 뒤(약 2분 15초) 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
+
+```bash
+docker exec agent-leak pkill -TERM -x agent-leak-app
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
+- `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
+
+</details>
+
+✅ **확인:** 약 66초마다 `Memory Cache Flushed`가 나오고 앱이 스스로 끝나지 않는다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
 
@@ -260,40 +376,94 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
 **② [확인]**
 
 ```bash
 D=/evidence/cpu_mem512_cpu100_run1
 mkdir -p $D
 {
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  ./bin/cpu_burst.sh $D/burst.log &                                      # 뒤에서 함께 실행(&). 0.1초마다 나노초 단위로 측정
-  top -b -d 0.1 -n 600 -p $(pgrep -n -x agent-leak-app) | grep --line-buffered -E "^top|agent-l" > $D/top.log   # 0.1초마다 약 60초 기록
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
+  PID=$(pgrep -n -x agent-leak-app)
+  ./bin/cpu_burst.sh $D/burst.log &
+  top -b -d 0.1 -p $PID | grep --line-buffered -E "^top|agent-l" > $D/top.log &
+  tail --pid=$PID -f /dev/null
+  pkill -x top
+  wait
 }
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `{ ... }`: 안의 명령을 한 묶음으로 만든다. 붙여 넣은 뒤 끝까지 차례로 실행된다.
+- `until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done`: 앱이 뜰 때까지 0.1초마다 확인하며 기다린다. 앱은 부모와 자식 프로세스 2개로 뜨므로 2개 이상(`-ge 2`)인지 본다. `-c`는 개수, `-x`는 이름이 정확히 같은 것만 찾는 옵션이다.
+- `PID=$(pgrep -n -x agent-leak-app)`: 나중에 뜬 프로세스(`-n`), 즉 실제로 일하는 자식의 번호를 `PID`에 넣는다.
+- `./bin/cpu_burst.sh $D/burst.log &`: 0.1초마다 CPU 사용률을 나노초 단위로 재서 저장한다. `&`는 뒤에서 실행하라는 표시라서 바로 다음 줄로 넘어간다. 앱이 끝나면 스스로 끝난다.
+- `top -b -d 0.1 -p $PID`: 앱의 상태를 0.1초마다(`-d 0.1`) 글자로(`-b`) 출력한다.
+- `| grep --line-buffered -E "^top|agent-l" > $D/top.log &`: 시각 줄과 앱 줄만 골라 `top.log`에 저장한다. `--line-buffered`는 한 줄씩 바로 저장하는 옵션이다. 여기도 `&`로 뒤에서 실행한다.
+- `tail --pid=$PID -f /dev/null`: **앱이 끝날 때까지 여기서 멈춰 기다린다.** `--pid`는 그 프로세스가 끝나면 함께 끝나는 옵션이고, `/dev/null`은 빈 파일이라 화면에는 아무것도 나오지 않는다.
+- `pkill -x top`: `top`은 앱이 끝나도 계속 돌기 때문에 끝낸다. 컨테이너 안의 모든 `top`이 끝나므로, 다른 창에서 `top`을 보고 있었다면 함께 닫힌다.
+- `wait`: `&`로 뒤에서 실행한 명령이 모두 끝날 때까지 기다린다. 프롬프트가 돌아오면 기록이 모두 저장된 것이다. `Terminated`나 `Done`이 나와도 정상이다.
+
+</details>
 
 **③ [앱]**
 
 ```bash
 D=/evidence/cpu_mem512_cpu100_run1
 mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=100 MULTI_THREAD_ENABLE=false
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
 **④ [확인]** 세 도구의 기록을 비교한다.
 
 ```bash
-grep "Current Load" $D/app.log | tail -n 3                                 # 앱이 기록한 부하(약 3.1초마다)
-awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4                        # 0.1초 실측에서 CPU 를 쓴 칸만
-awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4   # top 에서 CPU 를 쓴 화면만
-sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tail -n 4   # 관제가 2초마다 남긴 최댓값
+grep "Current Load" $D/app.log | tail -n 3
+awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4
+awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4
+sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tail -n 4
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `grep "Current Load" $D/app.log | tail -n 3`: 앱이 약 3.1초마다 남긴 부하 중 마지막 3개를 본다.
+- `awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4`: 줄을 `CPU:`에서 나눠 뒤쪽 값이 1 이상인 줄, 즉 0.1초 실측에서 CPU를 쓴 칸만 고른다.
+- `awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4`: `top`으로 시작하는 줄에서 시각(셋째 칸)을 기억해 두고, 앱 줄의 `%CPU`(아홉째 칸)가 0보다 크면 시각과 함께 출력한다.
+- `sed -nE 's/.../\1 \2/p' $D/monitor.log | tail -n 4`: 관제 기록에서 시각과 `CPU_MAX`부터 줄 끝까지만 뽑는다. `CPU_MAX`는 2초 동안의 0.1초 칸 중 가장 큰 값이다.
+
+</details>
 
 시각이 가까운 값끼리 비교한다. 작업이 0.1초 칸 두 개에 걸치면 값이 나뉘므로, 이웃한 두 값을 더하면 `Current Load`와 비슷해진다. `burst.log`는 앱이 끝난 뒤에 파일로 저장되므로 실행 중에는 비어 있을 수 있다. Watchdog이 측정 도중에 앱을 끝내면 마지막 작업의 값이 작게 남거나 빠질 수 있다.
 
-✅ **확인:** 20~40초 뒤 `Current Load`가 50%를 넘고, [앱]에 `CPU Threshold Violated!`, `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`이 나온다. [확인]은 앱이 끝난 뒤 `Ctrl+C`로 멈춘다(그대로 두어도 약 1분이면 끝난다).
+✅ **확인:** 20~40초 뒤 `Current Load`가 50%를 넘고, [앱]에 `CPU Threshold Violated!`, `WATCHDOG: INITIATING EMERGENCY ABORT (SIGTERM)`, `exit_code=143`이 나온다. 세 창이 모두 끝난다.
 
 </details>
 
@@ -312,42 +482,108 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
 **② [확인]**
 
 ```bash
 D=/evidence/cpu_mem512_cpu50_run1
 mkdir -p $D
 {
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  ./bin/cpu_burst.sh $D/burst.log &                                      # 뒤에서 함께 실행(&). 0.1초마다 나노초 단위로 측정
-  top -b -d 0.1 -n 1400 -p $(pgrep -n -x agent-leak-app) | grep --line-buffered -E "^top|agent-l" > $D/top.log  # 0.1초마다 약 140초 기록
-  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
-  wait                                                                   # cpu_burst.sh 가 기록을 마칠 때까지 기다린다
+  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done
+  PID=$(pgrep -n -x agent-leak-app)
+  ./bin/cpu_burst.sh $D/burst.log &
+  top -b -d 0.1 -p $PID | grep --line-buffered -E "^top|agent-l" > $D/top.log &
+  tail --pid=$PID -f /dev/null
+  pkill -x top
+  wait
 }
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `{ ... }`: 안의 명령을 한 묶음으로 만든다. 붙여 넣은 뒤 끝까지 차례로 실행된다.
+- `until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done`: 앱이 뜰 때까지 0.1초마다 확인하며 기다린다. 앱은 부모와 자식 프로세스 2개로 뜨므로 2개 이상(`-ge 2`)인지 본다. `-c`는 개수, `-x`는 이름이 정확히 같은 것만 찾는 옵션이다.
+- `PID=$(pgrep -n -x agent-leak-app)`: 나중에 뜬 프로세스(`-n`), 즉 실제로 일하는 자식의 번호를 `PID`에 넣는다.
+- `./bin/cpu_burst.sh $D/burst.log &`: 0.1초마다 CPU 사용률을 나노초 단위로 재서 저장한다. `&`는 뒤에서 실행하라는 표시라서 바로 다음 줄로 넘어간다. 앱이 끝나면 스스로 끝난다.
+- `top -b -d 0.1 -p $PID`: 앱의 상태를 0.1초마다(`-d 0.1`) 글자로(`-b`) 출력한다.
+- `| grep --line-buffered -E "^top|agent-l" > $D/top.log &`: 시각 줄과 앱 줄만 골라 `top.log`에 저장한다. `--line-buffered`는 한 줄씩 바로 저장하는 옵션이다. 여기도 `&`로 뒤에서 실행한다.
+- `tail --pid=$PID -f /dev/null`: **앱이 끝날 때까지 여기서 멈춰 기다린다.** `--pid`는 그 프로세스가 끝나면 함께 끝나는 옵션이고, `/dev/null`은 빈 파일이라 화면에는 아무것도 나오지 않는다.
+- `pkill -x top`: `top`은 앱이 끝나도 계속 돌기 때문에 끝낸다. 컨테이너 안의 모든 `top`이 끝나므로, 다른 창에서 `top`을 보고 있었다면 함께 닫힌다.
+- `wait`: `&`로 뒤에서 실행한 명령이 모두 끝날 때까지 기다린다. 프롬프트가 돌아오면 기록이 모두 저장된 것이다. `Terminated`나 `Done`이 나와도 정상이다.
+
+</details>
 
 **③ [앱]**
 
 ```bash
 D=/evidence/cpu_mem512_cpu50_run1
 mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
-**④ [확인]** 세 도구의 기록을 비교한다.
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
+**④ [Mac]** [앱]에 `Starting cooldown`이 두 번 나온 뒤(약 1분 30초~2분 20초) 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
 
 ```bash
-grep "Current Load" $D/app.log | tail -n 3                                 # 앱이 기록한 부하(약 3.1초마다)
-awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4                        # 0.1초 실측에서 CPU 를 쓴 칸만
-awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4   # top 에서 CPU 를 쓴 화면만
-sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tail -n 4   # 관제가 2초마다 남긴 최댓값
+docker exec agent-leak pkill -TERM -x agent-leak-app
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
+- `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
+
+</details>
+
+**⑤ [확인]** 세 도구의 기록을 비교한다.
+
+```bash
+grep "Current Load" $D/app.log | tail -n 3
+awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4
+awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4
+sed -nE 's/^\[[^ ]+ ([^]]+)\] PROCESS.*(CPU_MAX.*)/\1 \2/p' $D/monitor.log | tail -n 4
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `grep "Current Load" $D/app.log | tail -n 3`: 앱이 약 3.1초마다 남긴 부하 중 마지막 3개를 본다.
+- `awk -F'CPU:' '$2 + 0 >= 1' $D/burst.log | tail -n 4`: 줄을 `CPU:`에서 나눠 뒤쪽 값이 1 이상인 줄, 즉 0.1초 실측에서 CPU를 쓴 칸만 고른다.
+- `awk '/^top/ { t = $3 } /agent-l/ && $9 > 0 { print t, $9 "%" }' $D/top.log | tail -n 4`: `top`으로 시작하는 줄에서 시각(셋째 칸)을 기억해 두고, 앱 줄의 `%CPU`(아홉째 칸)가 0보다 크면 시각과 함께 출력한다.
+- `sed -nE 's/.../\1 \2/p' $D/monitor.log | tail -n 4`: 관제 기록에서 시각과 `CPU_MAX`부터 줄 끝까지만 뽑는다. `CPU_MAX`는 2초 동안의 0.1초 칸 중 가장 큰 값이다.
+
+</details>
 
 시각이 가까운 값끼리 비교한다. 작업이 0.1초 칸 두 개에 걸치면 값이 나뉘므로, 이웃한 두 값을 더하면 `Current Load`와 비슷해진다. `burst.log`는 앱이 끝난 뒤에 파일로 저장되므로 실행 중에는 비어 있을 수 있다. `Current Load`와 시각이 맞지 않는 값은 `MemoryWorker`가 메모리를 늘릴 때 쓴 CPU로 보인다(이 조건에서는 두 작업이 함께 돈다).
 
-✅ **확인:** 부하가 50%에 닿으면 `Starting cooldown`과 함께 내려가고 Watchdog은 나오지 않는다. 약 140초 뒤 [확인]이 앱을 끝내면 `exit_code=143`이 나온다. 0.1초마다 기록하느라 몇 초 더 걸릴 수 있다.
+✅ **확인:** 부하가 50%에 닿으면 `Starting cooldown`과 함께 내려가고, Watchdog은 나오지 않으며 앱이 스스로 끝나지 않는다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
 
@@ -366,37 +602,83 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
-**② [확인]**
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
+**② [앱]**
 
 ```bash
 D=/evidence/deadlock_mem512_cpu50_multitrue_run1
 mkdir -p $D
-{
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  sleep 45; PID=$(pgrep -n -x agent-leak-app)
-  {
-    date; ps -ef | grep "[a]gent-leak-app"
-    ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                     # 스레드가 무엇을 기다리는지(WCHAN)
-    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 1차
-    sleep 10; date
-    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 2차(10초 뒤)
-    top -H -b -n 1 -p $PID
-  } > $D/snapshot.txt
-  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
-}
-```
-
-**③ [앱]**
-
-```bash
-D=/evidence/deadlock_mem512_cpu50_multitrue_run1
-mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=true
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
-✅ **확인:** 약 9초 뒤 [앱]에 `Status: BLOCKED`가 두 줄 나오고 멈춘다. [관제]에는 `LOG_IDLE`이 계속 커지다가 `ALERT:HANG`이 나오고 `hang_snapshot.txt`가 저장된다. 약 55초 뒤 [확인]이 앱을 끝낸다(`exit_code=143`). `snapshot.txt`에서 스레드 3개가 모두 `futex_wait`(커널에 따라 `futex_wait_queue`)이고 문맥 전환 수 1차와 2차가 같다.
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
+**③ [확인]** [앱]이 `Status: BLOCKED` 두 줄 뒤로 멈추고, [관제]에 `ALERT:HANG`과 `SNAPSHOT saved`가 나온 뒤(실행하고 약 20초) 스레드 상태를 저장한다. 약 10초 걸린다. 그보다 일찍 하면 관제가 스택을 읽느라 스레드를 잠깐 깨워, 멈춘 앱인데도 문맥 전환 수가 늘어 보일 수 있다.
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multitrue_run1
+PID=$(pgrep -n -x agent-leak-app)
+{
+  date; ps -ef | grep "[a]gent-leak-app"
+  ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID
+  grep ctxt /proc/$PID/task/*/status
+  sleep 10; date
+  grep ctxt /proc/$PID/task/*/status
+  top -H -b -n 1 -p $PID
+} | tee $D/snapshot.txt
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=...`, `PID=$(pgrep -n -x agent-leak-app)`: 저장할 폴더와, 실제로 일하는 앱 프로세스의 번호를 정한다.
+- `{ ... } | tee $D/snapshot.txt`: 안의 명령들이 출력한 내용을 화면에 보여 주면서 한 파일에 저장한다.
+- `date`: 확인한 시각을 남긴다.
+- `ps -ef | grep "[a]gent-leak-app"`: 프로세스가 살아 있는지 본다. `[a]`로 쓰면 `grep` 명령 자신은 결과에서 빠진다.
+- `ps -L -o ... -p $PID`: 스레드마다 한 줄씩 보여 준다. `STAT`은 상태, `WCHAN`은 커널에서 잠든 위치다. `futex_wait`이면 락 등을 기다리는 중이고, `do_select`면 정해진 시간 동안 쉬는 중이다.
+- `grep ctxt /proc/$PID/task/*/status`: 스레드마다 문맥 전환 횟수(CPU를 받았다 놓은 횟수)를 본다.
+- `sleep 10` 뒤 다시 `grep ctxt ...`: 10초 뒤의 횟수와 비교한다. **같으면 그동안 한 번도 실행되지 않은 것**이고, 늘었으면 일하고 있는 것이다.
+- `top -H -b -n 1 -p $PID`: 스레드별(`-H`) CPU와 메모리를 한 번(`-n 1`) 출력한다.
+
+</details>
+
+**④ [Mac]** 저장이 끝나면 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
+
+```bash
+docker exec agent-leak pkill -TERM -x agent-leak-app
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
+- `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
+
+</details>
+
+✅ **확인:** [앱]은 `BLOCKED` 두 줄 뒤로 아무것도 나오지 않는다. [관제]에는 `LOG_IDLE`이 계속 커지다가 멈춘 지 약 11초 뒤 `ALERT:HANG`이 나오고 `hang_snapshot.txt`가 저장된다. `snapshot.txt`에서 스레드 3개가 모두 `futex_wait`(커널에 따라 `futex_wait_queue`)이고 문맥 전환 수 1차와 2차가 같다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
 
@@ -415,37 +697,83 @@ mkdir -p $D
 ./bin/monitor.sh /dev/stdout 2 $D | tee $D/monitor.log
 ```
 
-**② [확인]**
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `./bin/monitor.sh /dev/stdout 2 $D`: 앱이 뜨기를 기다렸다가 상태를 기록한다. 인자는 차례로 **출력할 곳**(화면), **기록 간격**(2초), **경보 때 스냅샷을 저장할 폴더**다. 앱이 끝나면 스스로 끝난다.
+- `| tee $D/monitor.log`: 화면에 보여 주면서 파일에도 저장한다.
+
+</details>
+
+**② [앱]**
 
 ```bash
 D=/evidence/deadlock_mem512_cpu50_multifalse_run1
 mkdir -p $D
-{
-  until [ "$(pgrep -c -x agent-leak-app)" -ge 2 ]; do sleep 0.1; done   # 앱이 뜰 때까지 기다린다
-  sleep 130; PID=$(pgrep -n -x agent-leak-app)
-  {
-    date; ps -ef | grep "[a]gent-leak-app"
-    ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID                     # 스레드가 무엇을 기다리는지(WCHAN)
-    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 1차
-    sleep 10; date
-    grep ctxt /proc/$PID/task/*/status                                   # 문맥 전환 수 2차(10초 뒤)
-    top -H -b -n 1 -p $PID
-  } > $D/snapshot.txt
-  pkill -TERM -x agent-leak-app                                          # 관찰을 마치고 앱을 종료
-}
-```
-
-**③ [앱]**
-
-```bash
-D=/evidence/deadlock_mem512_cpu50_multifalse_run1
-mkdir -p $D
-rm -f $AGENT_LOG_DIR/agent_app.log        # 이전 실행의 앱 로그를 지운다
+rm -f $AGENT_LOG_DIR/agent_app.log
 export MEMORY_LIMIT=512 CPU_MAX_OCCUPY=50 MULTI_THREAD_ENABLE=false
 SECONDS=0; script -qefc ./agent-leak-app $D/app.log; echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt
 ```
 
-✅ **확인:** `BLOCKED` 없이 [앱]의 로그가 계속 나온다. 약 140초 뒤 [확인]이 앱을 끝낸다(`exit_code=143`). `snapshot.txt`에서 워커 2개의 문맥 전환 수가 1차보다 2차에 늘어 있다.
+<details>
+<summary>명령 설명</summary>
+
+- `D=/evidence/...`: 저장할 폴더의 경로를 `D`에 넣는다. 뒤에서는 `$D`로 쓴다. `D`는 이 창에서만 쓸 수 있어 창마다 다시 정한다.
+- `mkdir -p $D`: 폴더를 만든다. `-p`는 이미 있어도 오류를 내지 않는 옵션이다. `/evidence`는 Mac의 `runs/clean`과 연결되어 있다.
+- `rm -f $AGENT_LOG_DIR/agent_app.log`: 이전 실행의 앱 로그를 지운다. 남아 있으면 관제가 `LOG_IDLE`을 잘못 계산한다.
+- `export MEMORY_LIMIT=... `: 이번 테스트의 조건을 정한다. `export`는 앱에도 값이 전달되게 한다.
+- `SECONDS=0`: 셸이 1초마다 올리는 시계를 0으로 되돌린다. 앱이 끝난 뒤 이 값이 생존 시간(초)이다.
+- `script -qefc ./agent-leak-app $D/app.log`: 앱을 실행하고 화면에 나오는 내용을 `app.log`에도 저장한다. `-q`는 안내 문구 줄이기, `-e`는 앱의 종료 코드 전달, `-f`는 바로바로 저장, `-c`는 실행할 명령을 뜻한다. `script`를 쓰면 종료 직전의 문구까지 남는다.
+- `echo "exit_code=$? survived_sec=$SECONDS" | tee $D/result.txt`: 종료 코드와 생존 시간을 화면과 `result.txt`에 남긴다. `$?`는 바로 앞 명령의 종료 코드다. 137은 SIGKILL, 143은 SIGTERM으로 끝났다는 뜻이다.
+
+</details>
+
+**③ [확인]** 변경 전에 멈췄던 9초를 훨씬 넘긴 뒤(약 1분), 스레드 상태를 저장한다. 약 10초 걸린다.
+
+```bash
+D=/evidence/deadlock_mem512_cpu50_multifalse_run1
+PID=$(pgrep -n -x agent-leak-app)
+{
+  date; ps -ef | grep "[a]gent-leak-app"
+  ps -L -o pid,tid,stat,time,wchan:20,comm -p $PID
+  grep ctxt /proc/$PID/task/*/status
+  sleep 10; date
+  grep ctxt /proc/$PID/task/*/status
+  top -H -b -n 1 -p $PID
+} | tee $D/snapshot.txt
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `D=...`, `PID=$(pgrep -n -x agent-leak-app)`: 저장할 폴더와, 실제로 일하는 앱 프로세스의 번호를 정한다.
+- `{ ... } | tee $D/snapshot.txt`: 안의 명령들이 출력한 내용을 화면에 보여 주면서 한 파일에 저장한다.
+- `date`: 확인한 시각을 남긴다.
+- `ps -ef | grep "[a]gent-leak-app"`: 프로세스가 살아 있는지 본다. `[a]`로 쓰면 `grep` 명령 자신은 결과에서 빠진다.
+- `ps -L -o ... -p $PID`: 스레드마다 한 줄씩 보여 준다. `STAT`은 상태, `WCHAN`은 커널에서 잠든 위치다. `futex_wait`이면 락 등을 기다리는 중이고, `do_select`면 정해진 시간 동안 쉬는 중이다.
+- `grep ctxt /proc/$PID/task/*/status`: 스레드마다 문맥 전환 횟수(CPU를 받았다 놓은 횟수)를 본다.
+- `sleep 10` 뒤 다시 `grep ctxt ...`: 10초 뒤의 횟수와 비교한다. **같으면 그동안 한 번도 실행되지 않은 것**이고, 늘었으면 일하고 있는 것이다.
+- `top -H -b -n 1 -p $PID`: 스레드별(`-H`) CPU와 메모리를 한 번(`-n 1`) 출력한다.
+
+</details>
+
+**④ [Mac]** [앱]의 로그가 계속 나오는 것을 확인하고 앱을 종료시킨다. 새 터미널 창을 열어 실행한다. 앱이 끝나면 [관제]와 [확인]도 함께 끝난다.
+
+```bash
+docker exec agent-leak pkill -TERM -x agent-leak-app
+```
+
+<details>
+<summary>명령 설명</summary>
+
+- `docker exec agent-leak ...`: Mac에서 컨테이너 안의 명령을 실행한다.
+- `pkill -TERM -x agent-leak-app`: 이름이 정확히 같은(`-x`) 프로세스에 종료 요청(SIGTERM)을 보낸다. 그래서 종료 코드가 143(128 + 15)이다.
+
+</details>
+
+✅ **확인:** `BLOCKED` 없이 [앱]의 로그가 계속 나온다. `snapshot.txt`에서 워커 2개의 문맥 전환 수가 1차보다 2차에 늘어 있다. 종료시키면 `exit_code=143`이 나온다.
 
 </details>
 
@@ -461,13 +789,28 @@ grep -H . runs/clean/*/result.txt
 grep -HE "SELF-TERMINATED|WATCHDOG|BLOCKED|Cache Flushed" runs/clean/*/app.log
 ```
 
-✅ **확인:** `oom_mem256_cpu50_run1`만 137이고 나머지는 143이다. 143은 CPU 변경 전에서는 Watchdog이, 나머지에서는 [확인]이 종료시킨 것이므로 `app.log`의 `WATCHDOG` 줄로 구분한다. 생존 시간은 초 단위라 [위 표](#test-runs)와 조금 다를 수 있다.
+<details>
+<summary>명령 설명</summary>
+
+- `grep -H . 파일들`: 모든 줄을 파일 이름과 함께(`-H`) 보여 준다. `.`은 아무 글자나 하나라는 뜻이라 빈 줄만 빠진다.
+- `grep -HE "A|B" 파일들`: `A`나 `B`가 있는 줄을 찾는다.
+
+</details>
+
+✅ **확인:** `oom_mem256_cpu50_run1`만 137이고 나머지는 143이다. 143은 CPU 변경 전에서는 Watchdog이, 나머지에서는 `pkill`로 직접 종료시킨 것이므로 `app.log`의 `WATCHDOG` 줄로 구분한다. 직접 종료시킨 테스트의 생존 시간은 `pkill`을 실행한 때에 따라 달라진다.
 
 끝나면 원래 폴더(`evidence/`)로 다시 연결한다. `runs/clean/`의 기록은 그대로 남는다.
 
 ```bash
 docker compose down && docker compose up -d
 ```
+
+<details>
+<summary>명령 설명</summary>
+
+- `docker compose down && docker compose up -d`: 컨테이너를 지우고, 성공하면(`&&`) 다시 켠다. `EVIDENCE_DIR`을 주지 않았으므로 기본 폴더 `evidence/`에 연결된다.
+
+</details>
 
 </details>
 
